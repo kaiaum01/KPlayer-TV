@@ -1,0 +1,2 @@
+Pasta de Músicas do Android TV Box (/Music).
+Pressione OK em qualquer áudio ou vídeo para reproduzir imediatamente na TV.

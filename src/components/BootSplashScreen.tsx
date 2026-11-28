@@ -15,28 +15,30 @@ export const BootSplashScreen: React.FC<{
   status: BootPreloadStatus;
   onFinish: () => void;
 }> = ({ theme, status, onFinish }) => {
-  const [progress, setProgress] = useState(18);
+  const [progress, setProgress] = useState(25);
+  const finishRef = React.useRef(onFinish);
+  finishRef.current = onFinish;
 
   useEffect(() => {
-    const t1 = window.setTimeout(() => setProgress(62), 260);
-    const t2 = window.setTimeout(() => setProgress(100), 760);
-    const t3 = window.setTimeout(() => onFinish(), 1150);
+    const t1 = window.setTimeout(() => setProgress(72), 180);
+    const t2 = window.setTimeout(() => setProgress(100), 460);
+    const t3 = window.setTimeout(() => finishRef.current(), 720);
     return () => {
       window.clearTimeout(t1);
       window.clearTimeout(t2);
       window.clearTimeout(t3);
     };
-  }, [onFinish]);
+  }, []);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Enter' || e.key === ' ' || e.key === 'Escape') {
-        onFinish();
+        finishRef.current();
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [onFinish]);
+  }, []);
 
   return (
     <div

@@ -5055,14 +5055,14 @@ async function createServer() {
   } else {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
-      server: { middlewareMode: true, hmr: false },
+      server: { middlewareMode: true, hmr: false, allowedHosts: true },
       appType: 'spa',
     });
     app.use(vite.middlewares);
   }
 
   app.listen(PORT, HOST, () => {
-    console.log(`KPlayer 2.1.7 (R36S) listening on http://${HOST}:${PORT}`);
+    console.log(`KPlayer TV 3.0.0 (Android TV Box) listening on http://${HOST}:${PORT}`);
   });
 }
 

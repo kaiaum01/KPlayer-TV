@@ -1,0 +1,5 @@
+KPlayer TV v3.0.0 — Android TV Box
+- Navegação 100% pelo Controle Remoto (Setas, OK, Voltar)
+- IPTV com EPG ao vivo, Filmes, Séries e Minhas Listas (.m3u/.m3u8)
+- Rádio Online, Músicas Hi-Fi com Letras .LRC, Vídeos Locais, Placar da Bola, Notícias e Clima
+- Explorador de Armazenamento Interno e Pen Drive USB

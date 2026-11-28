@@ -128,6 +128,19 @@ const NAV_ITEMS: Array<{ id: TvSection; label: string; icon: React.ComponentType
   { id: 'settings', label: 'Ajustes', icon: Settings },
 ];
 
+const TvClock: React.FC = () => {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(new Date()), 10_000);
+    return () => window.clearInterval(id);
+  }, []);
+  return (
+    <div className="text-xl font-bold tabular-nums tracking-tight">
+      {now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
+    </div>
+  );
+};
+
 export function App() {
   // Persisted TV preferences
   const [themeIdx, setThemeIdx] = useState<number>(() => {
@@ -164,9 +177,8 @@ export function App() {
   const [toast, setToast] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
 
-  // Clock
-  const [clock, setClock] = useState(() => new Date());
   const [heroSeed] = useState(() => Math.floor(Math.random() * 100));
+  const handleBootFinish = useCallback(() => setShowBoot(false), []);
 
   // Media libraries
   const [tracks, setTracks] = useState<MediaTrack[]>(() => createInitialDemoTracks());
@@ -243,12 +255,6 @@ export function App() {
   useEffect(() => writeStored('adultUnlocked', adultUnlocked), [adultUnlocked]);
   useEffect(() => writeStored('favTracks', Array.from(favoriteTrackIds)), [favoriteTrackIds]);
   useEffect(() => writeStored('favRadios', favoriteRadios), [favoriteRadios]);
-
-  // Digital TV Clock
-  useEffect(() => {
-    const id = window.setInterval(() => setClock(new Date()), 1000);
-    return () => window.clearInterval(id);
-  }, []);
 
   // Sleep Timer
   useEffect(() => {
@@ -690,7 +696,6 @@ export function App() {
     return live ?? matches[0] ?? null;
   }, [matches]);
 
-  const timeLabel = clock.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
   const currentNavMeta = NAV_ITEMS.find((n) => n.id === section) ?? NAV_ITEMS[0];
 
   const nowPlayingTitle = activeRadio ? activeRadio.name : activeTrack?.title || '';
@@ -856,7 +861,7 @@ export function App() {
                 </button>
               )}
 
-              <div className="text-xl font-bold tabular-nums tracking-tight">{timeLabel}</div>
+              <TvClock />
             </div>
           </header>
 
@@ -1512,7 +1517,7 @@ export function App() {
         <BootSplashScreen
           theme={theme}
           status={bootPreload}
-          onFinish={() => setShowBoot(false)}
+          onFinish={handleBootFinish}
         />
       )}
 
