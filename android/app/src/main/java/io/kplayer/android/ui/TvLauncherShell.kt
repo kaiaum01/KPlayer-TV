@@ -608,7 +608,8 @@ fun TvLauncherHomeScreen(
         }
 
         // Optional Auto-Update Available Strip right below Hero
-        if (updateInfo?.updateAvailable == true) {
+        val pendingUpdate = updateInfo?.takeIf { it.updateAvailable }
+        if (pendingUpdate != null) {
             item {
                 Row(
                     modifier = Modifier
@@ -634,13 +635,13 @@ fun TvLauncherHomeScreen(
                         )
                         Column {
                             Text(
-                                text = "Nova atualização KPlayer TV v${updateInfo.latestVersion} disponível",
+                                text = "Nova atualização KPlayer TV v${pendingUpdate.latestVersion} disponível",
                                 color = palette.text,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 14.sp,
                             )
                             Text(
-                                text = updateInfo.notes.firstOrNull()
+                                text = pendingUpdate.notes.firstOrNull()
                                     ?: "Toque em OK para baixar e instalar automaticamente preservando suas listas.",
                                 color = palette.muted,
                                 fontSize = 12.sp,
@@ -1071,7 +1072,7 @@ private fun TvAppLauncherTile(
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = if (app.isLeanbackTvApp) "Android TV" else "App Android",
+                text = if (app.isLeanback) "Android TV" else "App Android",
                 color = palette.muted,
                 fontSize = 11.sp,
                 maxLines = 1,

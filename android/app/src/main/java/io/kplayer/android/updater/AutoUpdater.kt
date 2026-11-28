@@ -290,7 +290,7 @@ object AutoUpdater {
         val outFile = File(updatesDir, "KPlayer-TV-v$safeVer-AndroidTV.apk")
         val tmpFile = File(updatesDir, "KPlayer-TV-v$safeVer-AndroidTV.apk.part")
 
-        runCatching {
+        try {
             val req = Request.Builder()
                 .url(url)
                 .header("User-Agent", "KPlayer-TV-Android/${updateInfo.currentVersion}")
@@ -303,6 +303,7 @@ object AutoUpdater {
                 val total = body.contentLength().takeIf { it > 0 } ?: updateInfo.sizeBytes
                 val digest = MessageDigest.getInstance("SHA-256")
                 var downloaded = 0L
+                var lastPct = -1
 
                 body.byteStream().use { input ->
                     FileOutputStream(tmpFile).use { output ->
@@ -314,7 +315,12 @@ object AutoUpdater {
                             digest.update(buffer, 0, read)
                             downloaded += read
                             if (total > 0L) {
-                                onProgress((downloaded.toFloat() / total.toFloat()).coerceIn(0f, 1f))
+                                val progress = (downloaded.toFloat() / total.toFloat()).coerceIn(0f, 1f)
+                                val pct = (progress * 100f).toInt()
+                                if (pct != lastPct) {
+                                    lastPct = pct
+                                    onProgress(progress)
+                                }
                             }
                         }
                     }
@@ -333,7 +339,7 @@ object AutoUpdater {
                 onProgress(1f)
                 ApkDownloadResult.Ready(outFile)
             }
-        }.getOrElse { err ->
+        } catch (err: Exception) {
             tmpFile.delete()
             ApkDownloadResult.Error("Erro no download: ${err.localizedMessage ?: "verifique a conexão"}")
         }

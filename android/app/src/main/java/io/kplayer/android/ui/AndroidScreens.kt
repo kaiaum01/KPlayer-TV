@@ -2000,21 +2000,23 @@ fun SettingsAndTermsSheet(
                         }
                     }
 
+                    val infoError = updateInfo?.errorMessage.orEmpty()
                     if (updateStatusMessage.isNotBlank()) {
                         Text(updateStatusMessage, color = palette.accent, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-                    } else if (updateInfo?.errorMessage?.isNotBlank() == true) {
-                        Text(updateInfo.errorMessage, color = palette.muted, fontSize = 12.sp)
+                    } else if (infoError.isNotBlank()) {
+                        Text(infoError, color = palette.muted, fontSize = 12.sp)
                     }
 
-                    if (updateInfo != null && updateInfo.notes.isNotEmpty()) {
+                    val info = updateInfo
+                    if (info != null && info.notes.isNotEmpty()) {
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            updateInfo.notes.forEach { note ->
+                            info.notes.forEach { note ->
                                 Text("· $note", color = palette.muted, fontSize = 12.sp, lineHeight = 17.sp)
                             }
                         }
                     }
 
-                    if (updateInfo?.updateAvailable == true || (updateInfo != null && updateInfo.apkUrl.isNotBlank())) {
+                    if (info != null && (info.updateAvailable || info.apkUrl.isNotBlank())) {
                         Button(
                             onClick = onDownloadAndInstallUpdate,
                             enabled = !updateDownloading,
@@ -2022,10 +2024,10 @@ fun SettingsAndTermsSheet(
                             shape = RoundedCornerShape(12.dp),
                         ) {
                             Text(
-                                text = if (updateInfo.updateAvailable) {
-                                    "Baixar e Instalar v${updateInfo.latestVersion} (APK)"
+                                text = if (info.updateAvailable) {
+                                    "Baixar e Instalar v${info.latestVersion} (APK)"
                                 } else {
-                                    "Reinstalar v${updateInfo.latestVersion} (APK)"
+                                    "Reinstalar v${info.latestVersion} (APK)"
                                 },
                                 color = palette.bg,
                                 fontWeight = FontWeight.Bold,
@@ -2034,10 +2036,10 @@ fun SettingsAndTermsSheet(
                         }
                     }
 
-                    if (updateInfo != null && updateInfo.history.isNotEmpty()) {
+                    if (info != null && info.history.isNotEmpty()) {
                         HorizontalDivider(color = palette.text.copy(alpha = 0.08f))
                         Text("Histórico de Releases no Updater", color = palette.text, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                        updateInfo.history.take(3).forEach { rel ->
+                        info.history.take(3).forEach { rel ->
                             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text("v${rel.version}", color = palette.accent, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                                 rel.notes.take(2).forEach { n ->
@@ -2168,7 +2170,7 @@ fun AdaptiveNavRail(
                 Spacer(Modifier.width(10.dp))
                 Column {
                     Text("KPlayer TV", color = palette.text, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
-                    Text("v3.0.0", color = palette.accent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                    Text("v3.1.0", color = palette.accent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         }

@@ -39,7 +39,7 @@ jobs:
           gradle assembleRelease \
             -PKPLAYER_UPDATE_REPO="${{ github.repository }}" \
             -PKPLAYER_UPDATE_BRANCH="main" \
-            --no-daemon --stacktrace
+            --no-daemon --console=plain
 
       - name: Empacotar APK Android TV Box e gerar SHA-256
         run: |
