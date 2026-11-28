@@ -143,7 +143,7 @@ export const TvIptvView: React.FC<TvIptvViewProps> = ({
       setVisibleLimit(80);
       try {
         const res = await fetch(
-          `/api/iptv/items?source=${encodeURIComponent(src)}&cat=${encodeURIComponent(cat.id)}${
+          `/api/iptv/items?source=${encodeURIComponent(src)}&category=${encodeURIComponent(cat.id)}${
             refresh ? '&refresh=1' : ''
           }`
         );
@@ -176,7 +176,7 @@ export const TvIptvView: React.FC<TvIptvViewProps> = ({
     }
     let cancelled = false;
     fetch(
-      `/api/iptv/epg?channel=${encodeURIComponent(epgChannel.name)}&id=${encodeURIComponent(
+      `/api/iptv/epg?channel=${encodeURIComponent(epgChannel.name)}&tvgId=${encodeURIComponent(
         epgChannel.id || ''
       )}`
     )

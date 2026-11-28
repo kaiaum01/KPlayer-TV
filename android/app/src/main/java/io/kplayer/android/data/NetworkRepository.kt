@@ -7,7 +7,6 @@ import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
-import java.net.URLEncoder
 import java.text.Normalizer
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -23,10 +22,16 @@ object NetworkRepository {
         .followRedirects(true)
         .build()
 
-    private const val UA = "KPlayer-Android/2.0.4"
+    private const val UA =
+        "Mozilla/5.0 (Linux; Android 14; KPlayerTV/3.2.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
     private const val CANAIS_BASE = "https://canais-saimo.pages.dev"
     private const val FILMES_BASE = "https://filmes-saimo.pages.dev"
-    private const val RAMYS_CANAIS_URL = "https://raw.githubusercontent.com/Ramys/Iptv-Brasil-2026/master/Canais.m3u8"
+    private const val RAMYS_CANAIS_URL =
+        "https://raw.githubusercontent.com/Ramys/Iptv-Brasil-2026/master/Canais.m3u8"
+    private const val IPTV_ORG_BR_URL =
+        "https://iptv-org.github.io/iptv/countries/br.m3u"
+    private const val IPTV_ORG_POR_URL =
+        "https://iptv-org.github.io/iptv/languages/por.m3u"
     private val REPO_SLUG_REGEX = Regex("^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 
     private val RADIO_MIRRORS = listOf(
@@ -49,15 +54,30 @@ object NetworkRepository {
         val programsById: Map<String, List<EpgProgram>>,
     )
 
+    private data class SaimoVodMeta(
+        val fetchedAt: Long,
+        val bases: Map<String, String>,
+        val movieCounts: Map<String, Int>,
+        val seriesCounts: Map<String, Int>,
+        val posterByMovie: Map<String, String>,
+        val yearByMovie: Map<String, String>,
+        val posterBySeries: Map<String, String>,
+    )
+
     @Volatile
     private var cachedEpgIndex: EpgIndex? = null
 
+    @Volatile
     private var cachedLiveChannels: List<IptvChannel>? = null
+
+    @Volatile
+    private var cachedVodMeta: SaimoVodMeta? = null
 
     private fun fetchText(url: String, referer: String? = null): String? {
         val builder = Request.Builder()
             .url(url)
             .header("User-Agent", UA)
+            .header("Accept", "*/*")
         if (!referer.isNullOrBlank()) {
             builder.header("Referer", referer)
         }
@@ -107,54 +127,168 @@ object NetworkRepository {
         emptyList()
     }
 
-    // ==================== IPTV (UNLOCKED & CATEGORY-BY-CATEGORY) ====================
+    // ==================== IPTV (SAIMO + RAMYS + IPTV-ORG BR FALLBACK) ====================
 
-    private fun cleanRamysGroup(raw: String): String {
+    private fun normalizeChannelKey(raw: String): String {
+        return Normalizer.normalize(raw, Normalizer.Form.NFD)
+            .replace(Regex("[\\u0300-\\u036f]"), "")
+            .lowercase(Locale.ROOT)
+            .replace(Regex("[^a-z0-9]+"), "")
+    }
+
+    private fun cleanGroupLabel(raw: String): String {
         val cleaned = raw
             .replace(Regex("^\\s*CANAIS\\s*:\\s*", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("[^\\p{L}\\p{N}\\s+&/-]"), "")
+            .replace(Regex("\\s{2,}"), " ")
             .trim()
         val upper = cleaned.uppercase(Locale.ROOT)
         return when {
-            upper.contains("ABERTOS") -> "TV Aberta"
-            upper.contains("ESPORT") -> "Esportes"
-            upper.contains("FILMES") || upper.contains("SERIES") || upper.contains("CINE SKY") -> "Filmes e Séries"
-            upper.contains("INFANT") -> "Infantil"
-            upper.contains("NOTIC") -> "Notícias"
+            upper.isBlank() -> "TV Brasil"
+            upper.contains("ABERT") || upper == "GENERAL" -> "TV Aberta"
+            upper.contains("ESPORT") || upper.contains("SPORT") || upper.contains("ESPN") -> "Esportes"
+            upper.contains("FILME") || upper.contains("MOVIE") || upper.contains("SERIES") || upper.contains("CINE") -> "Filmes e Séries"
+            upper.contains("INFANT") || upper.contains("KIDS") || upper.contains("ANIMATION") -> "Infantil"
+            upper.contains("NOTIC") || upper.contains("NEWS") -> "Notícias"
             upper.contains("DOCUMENT") -> "Documentários"
             upper.contains("RELIGIO") -> "Religiosos"
+            upper.contains("MUSIC") -> "Música"
             upper.contains("NOVELA") -> "Novelas"
-            upper.contains("VARIEDAD") || upper.contains("GLOBO") || upper.contains("RECORD") || upper.contains("SBT") -> "Variedades"
-            else -> cleaned.ifBlank { "TV Brasil" }
+            upper.contains("VARIEDAD") || upper.contains("ENTERTAIN") -> "Variedades"
+            else -> cleaned
         }
     }
 
     private fun cleanRamysName(raw: String): String {
         return raw
-            .replace(Regex("\\s*(?:4K|UHD|FHD|HD|SD|H\\.265|H265|HEVC|[¹²³⁴])\\b", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("[¹²³⁴⁵⁶⁷⁸⁹⁰]+"), " ")
+            .replace(Regex("\\s*(?:4K|UHD|FHD|HD|SD|H\\.?265|HEVC)\\b", RegexOption.IGNORE_CASE), "")
             .replace(Regex("\\s{2,}"), " ")
             .trim()
             .ifBlank { raw.trim() }
+    }
+
+    private data class RawSaimoSrc(
+        val url: String,
+        var hasKey: Boolean = false,
+        var hasReferer: Boolean = false,
+        val order: Int = 0,
+    )
+
+    private data class RawSaimoCh(
+        val name: String,
+        var group: String = "TV Brasil",
+        var logo: String = "",
+        val sources: MutableList<RawSaimoSrc> = mutableListOf(),
+    )
+
+    /**
+     * Parses Saimo key-value catalog files (`catalogo.txt` / `canais.txt`):
+     *   canal: Nome
+     *   logo: https://...
+     *   categoria: Esportes
+     *   fonte: https://.../index.m3u8
+     *   chave: ...
+     */
+    private fun parseSaimoCatalogo(raw: String): List<IptvChannel> {
+        val parsed = mutableListOf<RawSaimoCh>()
+        var cur: RawSaimoCh? = null
+        var curSrc: RawSaimoSrc? = null
+
+        raw.lineSequence().forEach { rawLine ->
+            val line = rawLine.removePrefix("\uFEFF").trim()
+            if (line.isEmpty() || line.startsWith("#")) return@forEach
+            val colonIdx = line.indexOf(':')
+            if (colonIdx <= 0) return@forEach
+            val key = line.substring(0, colonIdx).trim().lowercase(Locale.ROOT)
+            val value = line.substring(colonIdx + 1).trim()
+
+            when (key) {
+                "canal" -> {
+                    val prev = cur
+                    if (prev != null && prev.sources.isNotEmpty()) parsed.add(prev)
+                    cur = RawSaimoCh(name = value.ifBlank { "Canal" })
+                    curSrc = null
+                }
+                "categoria" -> if (value.isNotBlank()) cur?.group = value
+                "logo" -> if (value.isNotBlank()) cur?.logo = value
+                "fonte" -> {
+                    val active = cur
+                    if (active != null && (value.startsWith("http://") || value.startsWith("https://"))) {
+                        val s = RawSaimoSrc(url = value, order = active.sources.size)
+                        active.sources.add(s)
+                        curSrc = s
+                    }
+                }
+                "chave" -> if (value.isNotBlank()) curSrc?.hasKey = true
+                "referer" -> if (value.isNotBlank()) curSrc?.hasReferer = true
+            }
+        }
+        cur?.let { if (it.sources.isNotEmpty()) parsed.add(it) }
+
+        fun score(s: RawSaimoSrc): Int {
+            val low = s.url.lowercase(Locale.ROOT)
+            var sc = 0
+            when {
+                s.hasKey || low.contains(".mpd") -> sc -= 50
+                low.contains(".m3u8") && !s.hasReferer -> sc += 30
+                low.contains(".m3u8") -> sc += 24
+                else -> sc += 14
+            }
+            if (low.startsWith("https://")) sc += 3
+            return sc
+        }
+
+        return parsed.mapIndexedNotNull { idx, ch ->
+            val best = ch.sources.sortedWith(compareByDescending<RawSaimoSrc> { score(it) }.thenBy { it.order }).firstOrNull()
+                ?: return@mapIndexedNotNull null
+            IptvChannel(
+                id = "saimo-$idx-${ch.name.hashCode()}",
+                name = ch.name,
+                url = best.url,
+                group = cleanGroupLabel(ch.group),
+                logo = ch.logo,
+                mediaType = "live",
+            )
+        }
     }
 
     private fun loadAllLiveChannels(forceRefresh: Boolean = false): List<IptvChannel> {
         if (!forceRefresh && !cachedLiveChannels.isNullOrEmpty()) return cachedLiveChannels!!
         val combined = linkedMapOf<String, IptvChannel>()
 
-        val catRaw = fetchText("$CANAIS_BASE/catalogo.txt", "$CANAIS_BASE/")
-        if (!catRaw.isNullOrBlank()) {
-            MediaScanner.parseM3uPlaylist(catRaw, "TV ao Vivo").forEach { ch ->
-                combined[ch.name.lowercase(Locale.ROOT)] = ch
-            }
-        }
-        val reserveRaw = fetchText("$CANAIS_BASE/canais.txt", "$CANAIS_BASE/")
-        if (!reserveRaw.isNullOrBlank()) {
-            MediaScanner.parseM3uPlaylist(reserveRaw, "Reservas").forEach { ch ->
-                val key = ch.name.lowercase(Locale.ROOT)
-                if (!combined.containsKey(key)) combined[key] = ch
+        fun addChannel(ch: IptvChannel) {
+            if (!ch.url.startsWith("http://") && !ch.url.startsWith("https://")) return
+            val key = normalizeChannelKey(ch.name)
+            if (key.isBlank()) return
+            if (!combined.containsKey(key)) {
+                combined[key] = ch
             }
         }
 
-        // Verified live Brazilian channels from Ramys/Iptv-Brasil-2026 (Canais.m3u8)
+        // 1) Saimo TV catalog (key-value format -> ~408 channels)
+        val catRaw = fetchText("$CANAIS_BASE/catalogo.txt", "$CANAIS_BASE/")
+        if (!catRaw.isNullOrBlank()) {
+            val fromCatalog = parseSaimoCatalogo(catRaw)
+            if (fromCatalog.isNotEmpty()) {
+                fromCatalog.forEach { addChannel(it) }
+            } else {
+                MediaScanner.parseM3uPlaylist(catRaw, "TV ao Vivo").forEach { addChannel(it) }
+            }
+        }
+
+        // 2) Saimo reserve list (key-value or M3U)
+        val reserveRaw = fetchText("$CANAIS_BASE/canais.txt", "$CANAIS_BASE/")
+        if (!reserveRaw.isNullOrBlank()) {
+            val fromReserve = parseSaimoCatalogo(reserveRaw)
+            if (fromReserve.isNotEmpty()) {
+                fromReserve.forEach { addChannel(it) }
+            } else {
+                MediaScanner.parseM3uPlaylist(reserveRaw, "TV Brasil").forEach { addChannel(it) }
+            }
+        }
+
+        // 3) Ramys/Iptv-Brasil-2026 M3U8
         val ramysRaw = fetchText(RAMYS_CANAIS_URL)
         if (!ramysRaw.isNullOrBlank()) {
             val parsed = MediaScanner.parseM3uPlaylist(ramysRaw, "TV Brasil")
@@ -169,12 +303,29 @@ object NetworkRepository {
             }
             preferred.forEach { ch ->
                 val cleanName = cleanRamysName(ch.name)
-                val key = cleanName.lowercase(Locale.ROOT)
-                if (!combined.containsKey(key)) {
-                    combined[key] = ch.copy(
+                addChannel(
+                    ch.copy(
                         name = cleanName,
-                        group = cleanRamysGroup(ch.group),
-                    )
+                        group = cleanGroupLabel(ch.group),
+                    ),
+                )
+            }
+        }
+
+        // 4) Open HTTPS iptv-org Brazil playlist (reliable public fallback/supplement)
+        val orgBrRaw = fetchText(IPTV_ORG_BR_URL)
+        if (!orgBrRaw.isNullOrBlank()) {
+            MediaScanner.parseM3uPlaylist(orgBrRaw, "TV Aberta").forEach { ch ->
+                addChannel(ch.copy(group = cleanGroupLabel(ch.group)))
+            }
+        }
+
+        // 5) Emergency Portuguese fallback if still sparse
+        if (combined.size < 20) {
+            val orgPorRaw = fetchText(IPTV_ORG_POR_URL)
+            if (!orgPorRaw.isNullOrBlank()) {
+                MediaScanner.parseM3uPlaylist(orgPorRaw, "TV Português").forEach { ch ->
+                    addChannel(ch.copy(group = cleanGroupLabel(ch.group)))
                 }
             }
         }
@@ -182,6 +333,123 @@ object NetworkRepository {
         val list = combined.values.toList()
         if (list.isNotEmpty()) cachedLiveChannels = list
         return list
+    }
+
+    // ==================== SAIMO VOD (FILMES & SÉRIES REAL INDEX) ====================
+
+    private fun saimoLetterSlug(letter: String): String {
+        val ch = letter.trim().uppercase(Locale.ROOT)
+        return if (ch.length == 1 && ch[0] in 'A'..'Z') ch else "%23"
+    }
+
+    private fun resolveSaimoToken(token: String, bases: Map<String, String>): String {
+        val t = token.trim()
+        if (t.isBlank()) return ""
+        if (t.startsWith("http://") || t.startsWith("https://")) {
+            return if (t.contains("desativado.invalid")) "" else t
+        }
+        val colon = t.indexOf(':')
+        if (colon <= 0) return ""
+        val bid = t.substring(0, colon).trim()
+        var rest = t.substring(colon + 1).trim()
+        val base = bases[bid] ?: return ""
+        if (rest.isBlank() || base.contains("desativado.invalid")) return ""
+        val low = rest.lowercase(Locale.ROOT)
+        if (!low.contains(".mp4") && !low.contains(".m3u8") && !low.contains(".mkv") && !low.contains(".ts") && !low.contains("?")) {
+            rest += ".mp4"
+        }
+        return base + rest
+    }
+
+    private fun resolveBestSaimoMovieUrl(cols: List<String>, bases: Map<String, String>): String {
+        val dubTokens = mutableListOf<String>()
+        val legTokens = mutableListOf<String>()
+        for (raw in cols) {
+            val col = raw.trim()
+            when {
+                col.startsWith("dub=") -> dubTokens.addAll(col.substring(4).split(","))
+                col.startsWith("leg=") -> legTokens.addAll(col.substring(4).split(","))
+            }
+        }
+        val ordered = (dubTokens + legTokens).map { resolveSaimoToken(it, bases) }.filter { it.isNotBlank() }
+        return ordered.sortedByDescending { u ->
+            var s = 0
+            if (u.startsWith("https://")) s += 4
+            if (u.contains("nixplay")) s += 3
+            if (u.lowercase(Locale.ROOT).endsWith(".mp4") || u.lowercase(Locale.ROOT).contains(".m3u8")) s += 2
+            s
+        }.firstOrNull().orEmpty()
+    }
+
+    private fun loadSaimoVodMeta(forceRefresh: Boolean = false): SaimoVodMeta? {
+        val existing = cachedVodMeta
+        if (!forceRefresh && existing != null && System.currentTimeMillis() - existing.fetchedAt < 45L * 60_000L) {
+            return existing
+        }
+        val indiceText = fetchText("$FILMES_BASE/indice.txt", "$FILMES_BASE/") ?: return existing
+        val destaquesText = fetchText("$FILMES_BASE/destaques.txt", "$FILMES_BASE/").orEmpty()
+
+        val bases = mutableMapOf<String, String>()
+        val movieCounts = linkedMapOf<String, Int>()
+        val seriesCounts = linkedMapOf<String, Int>()
+
+        indiceText.lineSequence().forEach { raw ->
+            val line = raw.trim()
+            if (line.startsWith("base:")) {
+                val parts = line.substring(5).trim().split(Regex("\\s+"), limit = 2)
+                if (parts.size >= 2) bases[parts[0]] = parts[1].trim()
+                return@forEach
+            }
+            val cols = line.split('\t')
+            if (cols.size >= 3 && cols[0].trim().length == 1) {
+                val ltr = cols[0].trim().uppercase(Locale.ROOT)
+                val mc = cols[1].trim().toIntOrNull()
+                val sc = cols[2].trim().toIntOrNull()
+                if (mc != null && sc != null) {
+                    movieCounts[ltr] = mc
+                    seriesCounts[ltr] = sc
+                }
+            }
+        }
+
+        var capaBase = "https://image.tmdb.org/t/p/w342"
+        val posterByMovie = mutableMapOf<String, String>()
+        val yearByMovie = mutableMapOf<String, String>()
+        val posterBySeries = mutableMapOf<String, String>()
+
+        destaquesText.lineSequence().forEach { raw ->
+            val trimmed = raw.trim()
+            if (trimmed.isEmpty() || trimmed.startsWith("#")) return@forEach
+            if (trimmed.startsWith("capa:")) {
+                capaBase = trimmed.substring(5).trim()
+                return@forEach
+            }
+            val cols = raw.trimEnd('\r').split('\t')
+            if (cols.size >= 3 && (cols[0] == "f" || cols[0] == "s")) {
+                val titleKey = cols[1].trim().lowercase(Locale.ROOT)
+                val year = cols.getOrNull(3)?.trim().orEmpty()
+                val posterRaw = cols.getOrNull(4)?.trim().orEmpty()
+                val poster = if (posterRaw.startsWith("/")) capaBase + posterRaw else posterRaw
+                if (cols[0] == "f") {
+                    if (poster.isNotBlank()) posterByMovie[titleKey] = poster
+                    if (year.isNotBlank()) yearByMovie[titleKey] = year
+                } else if (poster.isNotBlank()) {
+                    posterBySeries[titleKey] = poster
+                }
+            }
+        }
+
+        val built = SaimoVodMeta(
+            fetchedAt = System.currentTimeMillis(),
+            bases = bases,
+            movieCounts = movieCounts,
+            seriesCounts = seriesCounts,
+            posterByMovie = posterByMovie,
+            yearByMovie = yearByMovie,
+            posterBySeries = posterBySeries,
+        )
+        cachedVodMeta = built
+        return built
     }
 
     // ==================== AUTO-UPDATE CHECKER (GitHub updates/ folder) ====================
@@ -198,7 +466,7 @@ object NetworkRepository {
 
     suspend fun checkAppUpdate(
         repoSlug: String,
-        currentVersion: String = "2.0.4",
+        currentVersion: String = "3.2.0",
         branch: String = "main",
     ): AppUpdateInfo? = withContext(Dispatchers.IO) {
         val cleanRepo = repoSlug.trim()
@@ -210,9 +478,11 @@ object NetworkRepository {
         val latest = obj.optString("version").trim().ifBlank { return@withContext null }
         val androidObj = obj.optJSONObject("android")
         val apkPath = androidObj?.optString("path").orEmpty().trimStart('/')
-        val apkUrl = androidObj?.optString("downloadUrl").orEmpty().ifBlank {
-            if (apkPath.isNotBlank()) "https://raw.githubusercontent.com/$cleanRepo/$cleanBranch/$apkPath" else ""
-        }
+        val apkUrl = androidObj?.optString("url").orEmpty()
+            .ifBlank { androidObj?.optString("downloadUrl").orEmpty() }
+            .ifBlank {
+                if (apkPath.isNotBlank()) "https://raw.githubusercontent.com/$cleanRepo/$cleanBranch/$apkPath" else ""
+            }
         val notesArr = obj.optJSONArray("notes")
         val notes = buildList {
             if (notesArr != null) {
@@ -240,7 +510,8 @@ object NetworkRepository {
         when (source) {
             IptvSource.CANAIS -> {
                 val all = loadAllLiveChannels(forceRefresh)
-                val grouped = all.groupBy { it.group.ifBlank { "Geral" } }
+                if (all.isEmpty()) return@withContext emptyList()
+                val grouped = all.groupBy { it.group.ifBlank { "TV Brasil" } }
                 val cats = mutableListOf(IptvCategory("all", "Todos os Canais", all.size))
                 grouped.entries.sortedByDescending { it.value.size }.forEach { (grp, items) ->
                     cats.add(IptvCategory("grp:$grp", grp, items.size))
@@ -249,30 +520,23 @@ object NetworkRepository {
             }
 
             IptvSource.FILMES -> {
-                val idxJson = fetchText("$FILMES_BASE/dados/filmes/index.json", "$FILMES_BASE/")
-                    ?: return@withContext emptyList()
-                val obj = runCatching { JSONObject(idxJson) }.getOrNull() ?: return@withContext emptyList()
-                val cats = mutableListOf<IptvCategory>()
-                val genres = obj.optJSONObject("generos") ?: obj.optJSONObject("categorias")
-                if (genres != null) {
-                    val keys = genres.keys()
-                    while (keys.hasNext()) {
-                        val k = keys.next()
-                        val cnt = genres.optInt(k, 0)
-                        cats.add(IptvCategory("genre:$k", k, cnt))
-                    }
+                val meta = loadSaimoVodMeta(forceRefresh)
+                val letters = listOf("#") + ('A'..'Z').map { it.toString() }
+                letters.mapNotNull { l ->
+                    val cnt = meta?.movieCounts?.get(l) ?: 0
+                    if (meta != null && cnt == 0) null
+                    else IptvCategory("letter:$l", "Filmes — $l", cnt)
                 }
-                if (cats.isEmpty()) {
-                    ('A'..'Z').forEach { ch ->
-                        cats.add(IptvCategory("letter:$ch", "Filmes — Letra $ch", 0))
-                    }
-                }
-                cats.sortedBy { it.name }
             }
 
             IptvSource.SERIES -> {
+                val meta = loadSaimoVodMeta(forceRefresh)
                 val letters = listOf("#") + ('A'..'Z').map { it.toString() }
-                letters.map { l -> IptvCategory("series:$l", "Séries — $l", 0) }
+                letters.mapNotNull { l ->
+                    val cnt = meta?.seriesCounts?.get(l) ?: 0
+                    if (meta != null && cnt == 0) null
+                    else IptvCategory("series:$l", "Séries — $l", cnt)
+                }
             }
 
             IptvSource.USUARIO -> {
@@ -296,36 +560,104 @@ object NetworkRepository {
                     val target = categoryId.removePrefix("grp:")
                     all.filter { it.group.equals(target, ignoreCase = true) }
                 }
-                attachEpgToChannels(slice)
+                // Never block channel display waiting on 24MB XMLTV download — use cache immediately
+                attachCachedEpg(slice)
             }
 
             IptvSource.FILMES -> {
-                val key = categoryId.substringAfter(':')
-                val enc = URLEncoder.encode(key, "UTF-8")
-                val url = if (categoryId.startsWith("letter:")) {
-                    "$FILMES_BASE/dados/filmes/${key.lowercase()}.json"
-                } else {
-                    "$FILMES_BASE/dados/filmes/generos/$enc.json"
+                val letter = categoryId.substringAfter(':').ifBlank { "A" }.uppercase(Locale.ROOT)
+                val meta = loadSaimoVodMeta(false) ?: return@withContext emptyList()
+                val raw = fetchText("$FILMES_BASE/filmes-${saimoLetterSlug(letter)}.txt", "$FILMES_BASE/")
+                    ?: return@withContext emptyList()
+                val out = mutableListOf<IptvChannel>()
+                var idx = 0
+                raw.lineSequence().forEach { line ->
+                    val cols = line.trimEnd('\r').split('\t')
+                    if (cols.size < 2) return@forEach
+                    val title = cols[0].trim()
+                    val url = resolveBestSaimoMovieUrl(cols.drop(1), meta.bases)
+                    if (title.isBlank() || url.isBlank()) return@forEach
+                    val tl = title.lowercase(Locale.ROOT)
+                    idx++
+                    out.add(
+                        IptvChannel(
+                            id = "movie-$letter-$idx-${title.hashCode()}",
+                            name = title,
+                            url = url,
+                            group = "Filmes — $letter",
+                            logo = meta.posterByMovie[tl].orEmpty(),
+                            mediaType = "movie",
+                            year = meta.yearByMovie[tl].orEmpty(),
+                        ),
+                    )
                 }
-                val raw = fetchText(url, "$FILMES_BASE/") ?: return@withContext emptyList()
-                parseVodArray(raw, "movie", key)
+                out
             }
 
             IptvSource.SERIES -> {
-                val letter = categoryId.removePrefix("series:").lowercase()
-                val raw = fetchText("$FILMES_BASE/dados/series/$letter.json", "$FILMES_BASE/")
+                val letter = categoryId.removePrefix("series:").ifBlank { "A" }.uppercase(Locale.ROOT)
+                val meta = loadSaimoVodMeta(false) ?: return@withContext emptyList()
+                val raw = fetchText("$FILMES_BASE/series-${saimoLetterSlug(letter)}.txt", "$FILMES_BASE/")
                     ?: return@withContext emptyList()
-                parseVodArray(raw, "series", letter.uppercase())
+                val out = mutableListOf<IptvChannel>()
+                var idx = 0
+                raw.lineSequence().forEach { line ->
+                    val cols = line.trimEnd('\r').split('\t')
+                    if (cols.size < 3) return@forEach
+                    val title = cols[0].trim()
+                    val year = cols[1].trim()
+                    val shard = cols[2].trim()
+                    if (title.isBlank() || shard.isBlank()) return@forEach
+                    // Resolve first playable episode URL lazily from shard cache when possible
+                    val tl = title.lowercase(Locale.ROOT)
+                    idx++
+                    out.add(
+                        IptvChannel(
+                            id = "series:$letter:$shard:$idx",
+                            name = title,
+                            url = "$FILMES_BASE/series-${saimoLetterSlug(letter)}-$shard.txt",
+                            group = "Séries — $letter",
+                            logo = meta.posterBySeries[tl].orEmpty(),
+                            mediaType = "series",
+                            year = year,
+                        ),
+                    )
+                }
+                out
             }
 
             IptvSource.USUARIO -> {
                 val key = categoryId.removePrefix("user:")
-                attachEpgToChannels(userPlaylists[key].orEmpty())
+                attachCachedEpg(userPlaylists[key].orEmpty())
             }
         }
     }
 
-    // ==================== LIVE XMLTV EPG ENGINE (BR1 + BR2) ====================
+    /** Resolves a series shard file URL to its first playable episode stream URL if needed. */
+    suspend fun resolvePlayableChannelUrl(channel: IptvChannel): IptvChannel = withContext(Dispatchers.IO) {
+        if (channel.mediaType != "series" || !channel.url.endsWith(".txt")) return@withContext channel
+        val meta = loadSaimoVodMeta(false) ?: return@withContext channel
+        val txt = fetchText(channel.url, "$FILMES_BASE/") ?: return@withContext channel
+        val target = channel.name.trim().lowercase(Locale.ROOT)
+        var matched = false
+        txt.lineSequence().forEach { raw ->
+            if (raw.startsWith("@")) {
+                val heading = raw.substring(1).split('\t')[0].trim().lowercase(Locale.ROOT)
+                matched = heading == target || heading.startsWith(target)
+                return@forEach
+            }
+            if (!matched) return@forEach
+            val cols = raw.trimEnd('\r').split('\t')
+            if (cols.size < 4) return@forEach
+            val resolved = resolveBestSaimoMovieUrl(cols.drop(2), meta.bases)
+            if (resolved.isNotBlank()) {
+                return@withContext channel.copy(url = resolved)
+            }
+        }
+        channel
+    }
+
+    // ==================== LIVE XMLTV EPG ENGINE (NON-BLOCKING BACKGROUND) ====================
 
     private fun decodeXmlEntities(raw: String): String {
         if (!raw.contains('&')) return raw
@@ -482,6 +814,10 @@ object NetworkRepository {
         return built
     }
 
+    suspend fun warmEpgIndex(): Boolean = withContext(Dispatchers.IO) {
+        loadEpgIndex() != null
+    }
+
     private fun pickBestAndroidEpgId(idx: EpgIndex, ids: List<String>?, now: Long): String? {
         if (ids.isNullOrEmpty()) return null
         var bestId: String? = null
@@ -499,9 +835,9 @@ object NetworkRepository {
         return bestId
     }
 
-    private fun attachEpgToChannels(channels: List<IptvChannel>): List<IptvChannel> {
+    fun attachCachedEpg(channels: List<IptvChannel>): List<IptvChannel> {
         if (channels.isEmpty()) return channels
-        val idx = loadEpgIndex() ?: return channels
+        val idx = cachedEpgIndex ?: return channels
         val now = System.currentTimeMillis()
         return channels.map { ch ->
             val key = normalizeEpgKey(ch.name)
@@ -529,34 +865,8 @@ object NetworkRepository {
 
     suspend fun fetchUserPlaylistFromUrl(url: String): List<IptvChannel> = withContext(Dispatchers.IO) {
         val raw = fetchText(url) ?: return@withContext emptyList()
-        MediaScanner.parseM3uPlaylist(raw, "Lista do Usuário")
-    }
-
-    private fun parseVodArray(raw: String, mediaType: String, group: String): List<IptvChannel> {
-        val arr = runCatching { JSONArray(raw) }.getOrNull()
-            ?: runCatching { JSONObject(raw).optJSONArray("items") ?: JSONObject(raw).optJSONArray("filmes") ?: JSONObject(raw).optJSONArray("series") }.getOrNull()
-            ?: return emptyList()
-        val out = mutableListOf<IptvChannel>()
-        for (i in 0 until arr.length()) {
-            val o = arr.optJSONObject(i) ?: continue
-            val name = o.optString("titulo").ifBlank { o.optString("nome").ifBlank { o.optString("name") } }
-            val url = o.optString("url").ifBlank { o.optString("stream").ifBlank { o.optString("link") } }
-            if (name.isBlank()) continue
-            out.add(
-                IptvChannel(
-                    id = "$mediaType-$i-${name.hashCode()}",
-                    name = name,
-                    url = url,
-                    group = group,
-                    logo = o.optString("capa").ifBlank { o.optString("poster").ifBlank { o.optString("logo") } },
-                    mediaType = mediaType,
-                    year = o.optString("ano"),
-                    rating = o.optString("nota"),
-                    synopsis = o.optString("sinopse"),
-                ),
-            )
-        }
-        return out
+        val m3u = MediaScanner.parseM3uPlaylist(raw, "Lista do Usuário")
+        if (m3u.isNotEmpty()) m3u else parseSaimoCatalogo(raw)
     }
 
     // ==================== PLACAR DA BOLA (LIVE FOOTBALL SCORES) ====================

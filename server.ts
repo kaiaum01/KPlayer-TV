@@ -1235,6 +1235,8 @@ function parseSaimoCatalogo(text: string): IptvChannel[] {
 
 const RAMYS_IPTV_BR_URL =
   'https://raw.githubusercontent.com/Ramys/Iptv-Brasil-2026/master/Canais.m3u8';
+const IPTV_ORG_BR_URL =
+  'https://iptv-org.github.io/iptv/countries/br.m3u';
 
 function cleanRamysGroup(raw: string): string {
   const stripped = raw
@@ -1356,6 +1358,25 @@ async function loadSaimoCanais(force = false): Promise<IptvChannel[]> {
           logo: r.logo,
           group: cleanRamysGroup(r.group),
           id: r.id || 'IPTV Brasil 2026',
+        };
+        channels.push(added);
+        byNorm.set(nk, added);
+      }
+    }
+  }
+
+  // Fallback to open iptv-org Brazil playlist if primary sources fail or return very few channels
+  if (channels.length < 25) {
+    const orgText = await fetchTextTimeout(IPTV_ORG_BR_URL, 14_000).catch(() => '');
+    if (orgText) {
+      const orgItems = parseIptvM3u(orgText, 'TV Brasil');
+      for (const r of orgItems) {
+        const nk = normalizeCanaisKey(r.name);
+        if (!nk || byNorm.has(nk)) continue;
+        const added: IptvChannel = {
+          ...r,
+          mediaType: 'live',
+          group: normalizeReserveGroup(r.group) || 'TV Brasil',
         };
         channels.push(added);
         byNorm.set(nk, added);
@@ -2797,7 +2818,7 @@ async function createServer() {
 
   app.get('/api/iptv/epg', async (req, res) => {
     const channel = String(req.query.channel ?? '').trim().slice(0, 140);
-    const tvgId = String(req.query.tvgId ?? '').trim().slice(0, 140);
+    const tvgId = String(req.query.tvgId ?? req.query.id ?? '').trim().slice(0, 140);
     const force = req.query.refresh === '1';
     try {
       const index = await loadEpgIndex(force);
@@ -2837,7 +2858,7 @@ async function createServer() {
         : rawSource === 'pornhub'
         ? 'adult18'
         : 'canais';
-    const category = String(req.query.category ?? 'all').slice(0, 160);
+    const category = String(req.query.category ?? req.query.cat ?? 'all').slice(0, 160);
     const rawQ = String(req.query.q ?? '').trim();
     const q = rawQ.toLowerCase();
     const force = req.query.refresh === '1';

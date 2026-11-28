@@ -352,17 +352,20 @@ class MainActivity : ComponentActivity() {
             }
 
             fun playIptvAndRecord(ch: IptvChannel, pool: List<IptvChannel> = iptvItems.ifEmpty { quickIptvChannels }) {
-                engine.playIptv(ch, pool)
-                recordRecent(
-                    RecentMediaItem(
-                        id = ch.id,
-                        kind = "iptv",
-                        title = ch.name,
-                        subtitle = ch.epgNow?.title ?: ch.group.ifBlank { "TV ao Vivo" },
-                        url = ch.url,
-                        logo = ch.logo,
-                    ),
-                )
+                scope.launch {
+                    val resolved = NetworkRepository.resolvePlayableChannelUrl(ch)
+                    engine.playIptv(resolved, pool)
+                    recordRecent(
+                        RecentMediaItem(
+                            id = resolved.id,
+                            kind = "iptv",
+                            title = resolved.name,
+                            subtitle = resolved.epgNow?.title ?: resolved.group.ifBlank { "TV ao Vivo" },
+                            url = resolved.url,
+                            logo = resolved.logo,
+                        ),
+                    )
+                }
             }
 
             fun playRadioAndRecord(st: RadioStation) {
@@ -563,7 +566,17 @@ class MainActivity : ComponentActivity() {
                 iptvItems = emptyList()
                 scope.launch {
                     iptvLoading = true
-                    iptvCategories = NetworkRepository.fetchIptvCategories(src, userIptvPlaylists, refresh)
+                    val cats = NetworkRepository.fetchIptvCategories(src, userIptvPlaylists, refresh)
+                    iptvCategories = cats
+                    if (src == IptvSource.CANAIS && cats.isNotEmpty()) {
+                        val allCat = cats.first()
+                        iptvSelectedCat = allCat
+                        val loaded = NetworkRepository.fetchIptvItems(src, allCat.id, userIptvPlaylists)
+                        iptvItems = loaded
+                        if (loaded.isNotEmpty()) {
+                            quickIptvChannels = loaded.take(30)
+                        }
+                    }
                     iptvLoading = false
                 }
             }
@@ -589,6 +602,15 @@ class MainActivity : ComponentActivity() {
                     val previewChannels = NetworkRepository.fetchIptvItems(IptvSource.CANAIS, "all", userIptvPlaylists)
                     if (previewChannels.isNotEmpty()) {
                         quickIptvChannels = previewChannels.take(30)
+                    }
+                    // Warm EPG asynchronously in background so channel loading is instant
+                    if (NetworkRepository.warmEpgIndex()) {
+                        if (quickIptvChannels.isNotEmpty()) {
+                            quickIptvChannels = NetworkRepository.attachCachedEpg(quickIptvChannels)
+                        }
+                        if (iptvItems.isNotEmpty()) {
+                            iptvItems = NetworkRepository.attachCachedEpg(iptvItems)
+                        }
                     }
                 }
                 if (updateRepo.isNotBlank()) {
