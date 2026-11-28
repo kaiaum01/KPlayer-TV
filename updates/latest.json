@@ -1,14 +1,14 @@
 {
   "version": "3.1.0",
-  "releasedAt": "2026-11-27T20:50:00Z",
-  "repository": "",
+  "releasedAt": "2026-11-28T05:06:03Z",
+  "repository": "kaiaum01/KPlayer-TV",
   "branch": "main",
-  "releasePageUrl": "",
+  "releasePageUrl": "https://github.com/kaiaum01/KPlayer-TV/releases/tag/v3.1.0",
   "notes": [
-    "Interface do Visualizador Web 10-Foot aplicada ao APK Android TV: barra superior 3-zonas, Hero Cinema com 3 papéis de parede 4K, Central Embutida com foco D-Pad e trilho de Apps do TV Box.",
-    "Detecção automática de Lançador Padrão (CATEGORY_HOME e RoleManager.ROLE_HOME) com remoção completa da barra de status e navegação do Android em modo launcher.",
-    "Auto-Update nativo integrado via GitHub Releases e canal updates/latest.json com download em tempo real, validação SHA-256 e instalador de APK em 1 clique.",
-    "Workflow GitHub Actions pronto para compilar o APK, criar a GitHub Release e publicar automaticamente os manifestos no updater."
+    "Interface 10-Foot do Visualizador Web aplicada ao APK Android TV: Barra superior limpa em 3 zonas com relógio digital, Hero Cinema com 3 papéis de parede 4K (`Horizonte Alpino`, `S",
+    "Detecção de Lançador Padrão (`CATEGORY_HOME` / `RoleManager.ROLE_HOME`): Permite definir o KPlayer TV como a tela inicial principal da TV e remove automaticamente a barra de status",
+    "Auto-Update Nativo (OTA): Verifica automaticamente novas versões no canal `updates/latest.json` e no GitHub Releases, exibe aviso direto na tela inicial e permite baixar o APK com ",
+    "Publicação Automática no GitHub Actions (`.github/workflows/auto-update.yml`): Compila o APK com o repositório já embutido (`BuildConfig.DEFAULT_UPDATE_REPO`), cria a GitHub Releas"
   ],
   "preserveUserPaths": [
     "iptv_usuario/",
@@ -21,10 +21,10 @@
   "android": {
     "filename": "KPlayer-TV-v3.1.0-AndroidTV.apk",
     "path": "releases/KPlayer-TV-v3.1.0-AndroidTV.apk",
-    "url": "",
-    "releaseUrl": "",
-    "sha256Url": "",
-    "sha256": "",
-    "sizeBytes": 0
+    "url": "https://github.com/kaiaum01/KPlayer-TV/releases/download/v3.1.0/KPlayer-TV-v3.1.0-AndroidTV.apk",
+    "releaseUrl": "https://github.com/kaiaum01/KPlayer-TV/releases/download/v3.1.0/KPlayer-TV-v3.1.0-AndroidTV.apk",
+    "sha256Url": "https://github.com/kaiaum01/KPlayer-TV/releases/download/v3.1.0/KPlayer-TV-v3.1.0-AndroidTV.apk.sha256",
+    "sha256": "0ff0b7cd07da3172a765c12b9943dbd6260c5d1f330257b32b3c03c96657fd45",
+    "sizeBytes": 17868906
   }
 }
