@@ -21,16 +21,16 @@ data class KPlayerThemePalette(
 
 val KPLAYER_THEMES = listOf(
     KPlayerThemePalette(
-        id = "black-green",
-        name = "Preto e verde",
+        id = "google-tv-obsidian",
+        name = "Google TV Obsidiana",
         isLight = false,
-        bg = Color(0xFF0E1013),
+        bg = Color(0xFF0E1014),
         panel = Color(0xFF16191F),
-        elevated = Color(0xFF20252E),
-        text = Color(0xFFFFFFFF),
-        muted = Color(0xFFAAB2C0),
-        accent = Color(0xFF1DB954),
-        dim = Color(0xFF7D8696),
+        elevated = Color(0xFF222730),
+        text = Color(0xFFEEF0F4),
+        muted = Color(0xFF9AA0A6),
+        accent = Color(0xFF8AB4F8),
+        dim = Color(0xFF7A808A),
     ),
     KPlayerThemePalette(
         id = "black-white",

@@ -205,7 +205,7 @@ data class AppUpdateInfo(
 val KPLAYER_TERMS_PAGES = listOf(
     TermsPage(
         title = "1. Sobre o KPlayer TV (Android TV Box)",
-        body = "O KPlayer TV v3.3.0 é um lançador e central de mídia independente desenvolvido para Android TV Box e TVs com controle remoto D-Pad. Traz destaque rotativo com clima e previsão da semana, notícias em tempo real, placar do seu time favorito, estatísticas completas das partidas, busca por voz, apps fixados com ícones reais e auto-update via GitHub Releases.",
+        body = "O KPlayer TV v3.4.0 é um lançador e central de mídia independente desenvolvido para Android TV Box e TVs com controle remoto D-Pad, com interface inspirada no Google TV. Traz player redesenhado com guia flutuante, faixa inferior estilo canal de notícias, destaque rotativo com clima e previsão da semana, placar do seu time favorito com estatísticas completas, busca por voz, apps fixados com ícones reais e auto-update via GitHub Releases.",
     ),
     TermsPage(
         title = "2. Fontes Abertas e Agregadores (IPTV e Rádio)",

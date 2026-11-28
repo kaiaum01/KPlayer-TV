@@ -20,7 +20,6 @@ import {
 import type { KpTheme } from '../themes';
 import type { EpgChannelGuide, IptvChannel, LanguageCode, VideoFit } from '../types';
 import { formatTime } from '../utils/media';
-import { rgbToRgba } from './TvMediaVisuals';
 
 const FIT_LABELS = ['Conter', 'Preencher', 'Esticar'] as const;
 const RATES = [0.75, 1.0, 1.25, 1.5, 2.0] as const;
@@ -66,6 +65,7 @@ export const VideoScreen: React.FC<{
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const [curMs, setCurMs] = useState(0);
   const [durMs, setDurMs] = useState(0);
+  const [hoverSeekRatio, setHoverSeekRatio] = useState<number | null>(null);
   const [muted, setMuted] = useState(false);
   const [loading, setLoading] = useState(true);
   const [errMsg, setErrMsg] = useState<string | null>(null);
@@ -98,6 +98,13 @@ export const VideoScreen: React.FC<{
     return channels.findIndex((c) => c.url === src || c.name === title);
   }, [channels, activeChannel, src, title]);
 
+  const quickStripChannels = useMemo(() => {
+    if (!canZap) return [];
+    const start = Math.max(0, activeChannelIdx - 2);
+    const slice = channels.slice(start, start + 10);
+    return slice.length > 0 ? slice : channels.slice(0, 10);
+  }, [canZap, channels, activeChannelIdx]);
+
   const stepChannel = useCallback(
     (delta: number) => {
       if (!canZap || !onSelectChannel) return;
@@ -118,7 +125,7 @@ export const VideoScreen: React.FC<{
     if (retryTimer.current) window.clearTimeout(retryTimer.current);
   }, [src, fallbackUrls]);
 
-  // Fetch Live EPG Now / Next for Top OSD
+  // Fetch Live EPG Now / Next for Google TV Live OSD
   useEffect(() => {
     if (!isLive || !title) {
       setEpgGuide(null);
@@ -147,7 +154,7 @@ export const VideoScreen: React.FC<{
     if (drawerOpen) return;
     hideTimer.current = window.setTimeout(() => {
       setOsdVisible(false);
-    }, 3800);
+    }, 4200);
   }, [drawerOpen]);
 
   useEffect(() => {
@@ -271,7 +278,7 @@ export const VideoScreen: React.FC<{
     [isLive, bumpOsd]
   );
 
-  // TV Remote keyboard shortcuts inside fullscreen video player
+  // TV Remote keyboard shortcuts
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       bumpOsd();
@@ -335,7 +342,7 @@ export const VideoScreen: React.FC<{
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black flex items-center justify-center select-none"
+      className="fixed inset-0 z-50 bg-[#080A0D] flex items-center justify-center select-none overflow-hidden"
       onMouseMove={bumpOsd}
       onClick={bumpOsd}
     >
@@ -359,26 +366,33 @@ export const VideoScreen: React.FC<{
         onError={advanceMirrorOrFail}
       />
 
+      {/* Google TV Minimal Buffering State */}
       {loading && !errMsg && (
-        <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-          <div className="px-6 py-4 rounded-xl bg-black/75 border border-white/15 text-white text-base font-medium">
-            Carregando transmissão na TV...
+        <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none bg-black/30 backdrop-blur-[2px]">
+          <div className="w-11 h-11 rounded-full border-[3px] border-white/20 border-t-[#F1F3F4] animate-spin mb-4" />
+          <div className="text-sm font-medium text-[#E8EAED] tracking-wide">
+            Carregando reprodução...
           </div>
         </div>
       )}
 
+      {/* Google TV Clean Error Recovery Overlay */}
       {errMsg && (
-        <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/85 p-8 text-center">
-          <p className="text-xl font-semibold text-white mb-2">{errMsg}</p>
-          <p className="text-sm text-zinc-400 mb-6 max-w-md">
-            Streams públicos podem oscilar ou exigir outra fonte da lista.
+        <div className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-[#0E1014]/92 backdrop-blur-xl p-8 text-center">
+          <div className="w-14 h-14 rounded-full bg-white/10 flex items-center justify-center mb-5">
+            <Tv className="w-7 h-7 text-[#E8EAED]" />
+          </div>
+          <p className="text-2xl font-bold text-[#F1F3F4] tracking-tight mb-2 max-w-lg">
+            {errMsg}
+          </p>
+          <p className="text-sm text-[#9AA0A6] mb-7 max-w-md">
+            Sinais públicos podem oscilar temporariamente. Você pode reconectar ou mudar para o próximo canal.
           </p>
           <div className="flex flex-wrap items-center justify-center gap-3">
             <button
               type="button"
               onClick={handleManualReconnect}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg font-semibold text-sm text-black"
-              style={{ backgroundColor: theme.accent }}
+              className="inline-flex items-center gap-2 px-6 py-3 rounded-full font-semibold text-sm bg-[#F1F3F4] text-[#0E1014] hover:scale-[1.03] transition-transform"
             >
               <RefreshCw className="w-4 h-4" />
               Reconectar agora
@@ -387,25 +401,25 @@ export const VideoScreen: React.FC<{
               <button
                 type="button"
                 onClick={() => stepChannel(1)}
-                className="px-5 py-2.5 rounded-lg font-semibold text-sm bg-white/15 text-white hover:bg-white/25 transition-colors"
+                className="px-6 py-3 rounded-full font-semibold text-sm bg-white/12 text-[#F1F3F4] hover:bg-white/22 transition-colors"
               >
-                Próximo canal (CH+)
+                Próximo canal
               </button>
             )}
             <button
               type="button"
               onClick={onBack}
-              className="px-5 py-2.5 rounded-lg font-semibold text-sm bg-white/15 text-white hover:bg-white/25 transition-colors"
+              className="px-6 py-3 rounded-full font-semibold text-sm bg-white/10 text-[#E8EAED] hover:bg-white/20 transition-colors"
             >
-              Voltar ao catálogo
+              Voltar
             </button>
           </div>
         </div>
       )}
 
-      {/* Top TV OSD + Live EPG Strip */}
+      {/* GOOGLE TV TOP FLOATING OSD */}
       <div
-        className={`absolute top-0 inset-x-0 px-10 pt-8 pb-20 bg-gradient-to-b from-black/90 via-black/55 to-transparent transition-opacity duration-200 ${
+        className={`absolute top-0 inset-x-0 px-8 lg:px-12 pt-7 pb-24 bg-gradient-to-b from-[#080A0D]/92 via-[#080A0D]/48 to-transparent transition-opacity duration-200 ${
           osdVisible || paused || drawerOpen ? 'opacity-100' : 'opacity-0 pointer-events-none'
         }`}
       >
@@ -414,18 +428,23 @@ export const VideoScreen: React.FC<{
             <button
               type="button"
               onClick={onBack}
-              className="flex items-center gap-2 px-4 py-2.5 rounded-lg bg-white/15 hover:bg-white/25 text-white text-sm font-semibold transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+              className="w-11 h-11 rounded-full bg-white/12 hover:bg-[#F1F3F4] text-[#F1F3F4] hover:text-[#0E1014] flex items-center justify-center transition-all shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+              aria-label="Voltar (ESC)"
+              title="Voltar (ESC)"
             >
-              <ArrowLeft className="w-4 h-4" />
-              Voltar (ESC)
+              <ArrowLeft className="w-5 h-5" />
             </button>
-            <div className="min-w-0">
-              <div className="text-2xl font-bold text-white truncate">{title}</div>
-              <div className="flex items-center gap-2 text-sm text-zinc-300 mt-0.5">
+
+            <div className="min-w-0 pt-0.5">
+              <h1 className="text-2xl lg:text-3xl font-bold text-[#F1F3F4] tracking-tight truncate">
+                {title}
+              </h1>
+              <div className="flex items-center gap-2 text-sm text-[#BDC1C6] mt-1">
                 {isLive && (
                   <>
-                    <span className="font-semibold" style={{ color: theme.accent }}>
-                      AO VIVO
+                    <span className="inline-flex items-center gap-1.5 font-semibold text-red-400">
+                      <span className="w-2 h-2 rounded-full bg-red-500" aria-hidden="true" />
+                      Ao vivo
                     </span>
                     <span aria-hidden="true">·</span>
                   </>
@@ -434,7 +453,7 @@ export const VideoScreen: React.FC<{
                 {candidates.length > 1 && (
                   <>
                     <span aria-hidden="true">·</span>
-                    <span className="tabular-nums">
+                    <span className="tabular-nums text-[#9AA0A6]">
                       Fonte {sourceIdx + 1}/{candidates.length}
                     </span>
                   </>
@@ -442,28 +461,25 @@ export const VideoScreen: React.FC<{
               </div>
 
               {isLive && epgNow && (
-                <div className="mt-2.5 max-w-xl space-y-1">
-                  <div className="flex items-center gap-2 text-xs text-zinc-200">
-                    <span className="font-bold" style={{ color: theme.accent }}>
-                      AGORA
+                <div className="mt-3 max-w-xl space-y-1.5">
+                  <div className="flex items-center gap-2 text-xs text-[#E8EAED]">
+                    <span className="font-semibold" style={{ color: theme.accent }}>
+                      Agora
                     </span>
-                    <span className="font-semibold truncate">{epgNow.title}</span>
-                    <span className="text-zinc-400 tabular-nums shrink-0">
+                    <span className="font-medium truncate">{epgNow.title}</span>
+                    <span className="text-[#9AA0A6] tabular-nums shrink-0">
                       {epgNow.startLabel}–{epgNow.stopLabel}
                     </span>
                   </div>
-                  <div className="w-full h-1.5 rounded-full bg-white/15 overflow-hidden">
+                  <div className="w-full h-1 rounded-full bg-white/20 overflow-hidden">
                     <div
-                      className="h-full rounded-full"
-                      style={{
-                        width: `${Math.max(4, Math.min(100, epgPct))}%`,
-                        backgroundColor: theme.accent,
-                      }}
+                      className="h-full rounded-full bg-[#F1F3F4]"
+                      style={{ width: `${Math.max(4, Math.min(100, epgPct))}%` }}
                     />
                   </div>
                   {epgNext && (
-                    <div className="text-[11px] text-zinc-400 truncate">
-                      A seguir ({epgNext.startLabel}): {epgNext.title}
+                    <div className="text-xs text-[#9AA0A6] truncate">
+                      A seguir ({epgNext.startLabel}) · {epgNext.title}
                     </div>
                   )}
                 </div>
@@ -471,110 +487,96 @@ export const VideoScreen: React.FC<{
             </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0 flex-wrap justify-end">
-            {canZap && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => stepChannel(-1)}
-                  className="flex items-center gap-1 px-3 py-2 rounded-lg bg-white/12 hover:bg-white/22 text-white text-sm font-semibold whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
-                  title="Canal anterior (PageDown)"
-                >
-                  <ChevronDown className="w-4 h-4" />
-                  CH-
-                </button>
-                <button
-                  type="button"
-                  onClick={() => stepChannel(1)}
-                  className="flex items-center gap-1 px-3 py-2 rounded-lg bg-white/12 hover:bg-white/22 text-white text-sm font-semibold whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
-                  title="Próximo canal (PageUp)"
-                >
-                  <ChevronUp className="w-4 h-4" />
-                  CH+
-                </button>
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setDrawerOpen((o) => !o);
-                  }}
-                  className="flex items-center gap-2 px-3.5 py-2 rounded-lg text-sm font-semibold whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
-                  style={{
-                    backgroundColor: drawerOpen ? theme.accent : 'rgba(255,255,255,0.14)',
-                    color: drawerOpen ? (theme.isLight ? '#ffffff' : '#080a0c') : '#ffffff',
-                  }}
-                  title="Abrir lista de zapping (C)"
-                >
-                  <ListVideo className="w-4 h-4" />
-                  Canais
-                </button>
-              </>
-            )}
-
+          {/* Right Google TV Circular & Pill Action Cluster */}
+          <div className="flex items-center gap-2.5 shrink-0">
             <button
               type="button"
               onClick={handleManualReconnect}
-              className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white/12 hover:bg-white/22 text-white text-sm font-medium whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
-              title="Reconectar stream (R)"
+              className="w-10 h-10 rounded-full bg-white/12 hover:bg-[#F1F3F4] text-[#F1F3F4] hover:text-[#0E1014] flex items-center justify-center transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+              title="Reconectar transmissão (R)"
+              aria-label="Reconectar"
             >
               <RefreshCw className="w-4 h-4" />
-              Reconectar
             </button>
 
             <button
               type="button"
               onClick={onCycleFit}
-              className="flex items-center gap-2 px-3.5 py-2 rounded-lg bg-white/12 hover:bg-white/20 text-white text-sm font-medium whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+              className="h-10 px-4 rounded-full bg-white/12 hover:bg-[#F1F3F4] text-[#F1F3F4] hover:text-[#0E1014] flex items-center gap-2 text-xs font-semibold transition-all whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+              title="Proporção da tela (F)"
             >
-              <Maximize2 className="w-4 h-4" />
-              Tela: {FIT_LABELS[fit]}
+              <Maximize2 className="w-3.5 h-3.5" />
+              {FIT_LABELS[fit]}
             </button>
+
             {!isLive && (
               <button
                 type="button"
                 onClick={onCycleRate}
-                className="flex items-center gap-2 px-3.5 py-2 rounded-lg bg-white/12 hover:bg-white/20 text-white text-sm font-medium tabular-nums whitespace-nowrap"
+                className="h-10 px-4 rounded-full bg-white/12 hover:bg-[#F1F3F4] text-[#F1F3F4] hover:text-[#0E1014] flex items-center gap-1.5 text-xs font-semibold tabular-nums transition-all whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                title="Velocidade de reprodução"
               >
-                <SlidersHorizontal className="w-4 h-4" />
+                <SlidersHorizontal className="w-3.5 h-3.5" />
                 {RATES.includes(rate as (typeof RATES)[number]) ? `${rate}x` : '1x'}
               </button>
             )}
+
             <button
               type="button"
               onClick={() => setMuted((m) => !m)}
-              className="p-2.5 rounded-lg bg-white/12 hover:bg-white/20 text-white"
+              className="w-10 h-10 rounded-full bg-white/12 hover:bg-[#F1F3F4] text-[#F1F3F4] hover:text-[#0E1014] flex items-center justify-center transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
               aria-label={muted ? 'Ativar som' : 'Silenciar'}
+              title="Mudo (M)"
             >
-              {muted ? <VolumeX className="w-5 h-5" /> : <Volume2 className="w-5 h-5" />}
+              {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
             </button>
+
+            {canZap && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setDrawerOpen((o) => !o);
+                }}
+                className="h-10 px-4 rounded-full flex items-center gap-2 text-xs font-semibold transition-all whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                style={{
+                  backgroundColor: drawerOpen ? '#F1F3F4' : 'rgba(255,255,255,0.14)',
+                  color: drawerOpen ? '#0E1014' : '#F1F3F4',
+                }}
+                title="Guia de Canais (C)"
+              >
+                <ListVideo className="w-4 h-4" />
+                Guia ({channels.length})
+              </button>
+            )}
           </div>
         </div>
       </div>
 
-      {/* Right Slide-Over Zapping Channel Drawer */}
+      {/* GOOGLE TV RIGHT SLIDE-OVER LIVE CHANNEL GUIDE */}
       {drawerOpen && canZap && onSelectChannel && (
         <aside
-          className="absolute top-0 right-0 bottom-0 w-80 sm:w-96 z-30 bg-black/92 backdrop-blur-xl border-l border-white/15 flex flex-col"
+          className="absolute top-4 right-4 bottom-4 w-80 sm:w-96 z-30 rounded-3xl bg-[#13161B]/95 backdrop-blur-2xl border border-white/12 flex flex-col overflow-hidden shadow-2xl"
           onClick={(e) => e.stopPropagation()}
         >
-          <div className="px-5 py-4 border-b border-white/12 flex items-center justify-between gap-3">
+          <div className="px-6 py-5 border-b border-white/10 flex items-center justify-between gap-3">
             <div>
-              <div className="text-sm font-bold text-white">Zapping Rápido</div>
-              <div className="text-xs text-zinc-400 tabular-nums">
-                {channels.length} canais na grade atual
+              <div className="text-base font-bold text-[#F1F3F4]">Guia ao vivo</div>
+              <div className="text-xs text-[#9AA0A6] tabular-nums">
+                {channels.length} canais disponíveis
               </div>
             </div>
             <button
               type="button"
               onClick={() => setDrawerOpen(false)}
-              className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white"
-              aria-label="Fechar lista de canais"
+              className="w-9 h-9 rounded-full bg-white/10 hover:bg-[#F1F3F4] text-[#F1F3F4] hover:text-[#0E1014] flex items-center justify-center transition-colors"
+              aria-label="Fechar guia"
             >
               <X className="w-4 h-4" />
             </button>
           </div>
 
-          <div className="flex-1 overflow-y-auto p-3 space-y-1.5">
+          <div className="flex-1 overflow-y-auto p-3 space-y-1.5 kp-scroll">
             {channels.map((ch, idx) => {
               const isCurrent = idx === activeChannelIdx;
               return (
@@ -585,17 +587,18 @@ export const VideoScreen: React.FC<{
                     onSelectChannel(ch);
                     setDrawerOpen(false);
                   }}
-                  className="w-full px-3.5 py-2.5 rounded-xl text-left flex items-center gap-3 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                  className="w-full px-4 py-3 rounded-2xl text-left flex items-center gap-3.5 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
                   style={{
-                    backgroundColor: isCurrent
-                      ? rgbToRgba(theme.accent, 0.22)
-                      : 'rgba(255,255,255,0.05)',
-                    border: isCurrent
-                      ? `1px solid ${theme.accent}`
-                      : '1px solid rgba(255,255,255,0.08)',
+                    backgroundColor: isCurrent ? '#F1F3F4' : 'rgba(255,255,255,0.05)',
+                    color: isCurrent ? '#0E1014' : '#F1F3F4',
                   }}
                 >
-                  <div className="w-9 h-9 rounded-lg bg-white/10 shrink-0 overflow-hidden flex items-center justify-center">
+                  <div
+                    className="w-10 h-10 rounded-xl shrink-0 overflow-hidden flex items-center justify-center"
+                    style={{
+                      backgroundColor: isCurrent ? 'rgba(14,16,20,0.12)' : 'rgba(255,255,255,0.08)',
+                    }}
+                  >
                     {ch.logo ? (
                       <img
                         src={ch.logo}
@@ -604,22 +607,20 @@ export const VideoScreen: React.FC<{
                         className="w-full h-full object-contain p-1"
                       />
                     ) : (
-                      <Tv className="w-4 h-4" style={{ color: theme.accent }} />
+                      <Tv className="w-4 h-4" />
                     )}
                   </div>
                   <div className="min-w-0 flex-1">
-                    <div className="text-sm font-semibold text-white truncate">{ch.name}</div>
-                    <div className="text-xs text-zinc-400 truncate">
-                      {ch.epgNow?.title || ch.group || 'Ao vivo'}
+                    <div className="text-sm font-semibold truncate">{ch.name}</div>
+                    <div
+                      className="text-xs truncate"
+                      style={{ color: isCurrent ? '#3C4043' : '#9AA0A6' }}
+                    >
+                      {ch.epgNow?.title || ch.group || 'Transmissão ao vivo'}
                     </div>
                   </div>
                   {isCurrent && (
-                    <span
-                      className="text-[11px] font-bold shrink-0"
-                      style={{ color: theme.accent }}
-                    >
-                      NO AR
-                    </span>
+                    <span className="text-[11px] font-bold shrink-0">No ar</span>
                   )}
                 </button>
               );
@@ -628,16 +629,22 @@ export const VideoScreen: React.FC<{
         </aside>
       )}
 
-      {/* Bottom TV Controls Bar */}
+      {/* GOOGLE TV CINEMA BOTTOM TRANSPORT DECK */}
       <div
-        className={`absolute bottom-0 inset-x-0 px-10 pb-8 pt-16 bg-gradient-to-t from-black/90 via-black/55 to-transparent transition-opacity duration-200 ${
+        className={`absolute bottom-0 inset-x-0 px-8 lg:px-12 pb-8 pt-24 bg-gradient-to-t from-[#080A0D]/95 via-[#080A0D]/60 to-transparent transition-opacity duration-200 ${
           osdVisible || paused ? 'opacity-100' : 'opacity-0 pointer-events-none'
         }`}
       >
+        {/* Interactive Google TV Timeline Scrubber for VOD / Local Video */}
         {!isLive && (
-          <div className="mb-4">
+          <div className="mb-6">
             <div
-              className="w-full h-2 rounded-full bg-white/20 cursor-pointer overflow-hidden"
+              className="group relative w-full py-2 cursor-pointer"
+              onMouseMove={(e) => {
+                const rect = e.currentTarget.getBoundingClientRect();
+                setHoverSeekRatio(Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width)));
+              }}
+              onMouseLeave={() => setHoverSeekRatio(null)}
               onClick={(e) => {
                 const video = videoRef.current;
                 if (!video || !durMs) return;
@@ -646,60 +653,142 @@ export const VideoScreen: React.FC<{
                 video.currentTime = (durMs / 1000) * ratio;
               }}
             >
-              <div
-                className="h-full rounded-full transition-all duration-150"
-                style={{ width: `${pct}%`, backgroundColor: theme.accent }}
-              />
+              {hoverSeekRatio !== null && durMs > 0 && (
+                <div
+                  className="pointer-events-none absolute -top-7 -translate-x-1/2 px-2.5 py-1 rounded-md bg-[#1E2229] text-[#F1F3F4] text-[11px] font-semibold tabular-nums shadow-lg"
+                  style={{ left: `${hoverSeekRatio * 100}%` }}
+                >
+                  {formatTime(durMs * hoverSeekRatio)}
+                </div>
+              )}
+              <div className="w-full h-1.5 group-hover:h-2.5 rounded-full bg-white/22 transition-all overflow-visible relative">
+                <div
+                  className="h-full rounded-full bg-[#F1F3F4] relative"
+                  style={{ width: `${pct}%` }}
+                >
+                  <span className="absolute right-0 top-1/2 -translate-y-1/2 translate-x-1/2 w-3.5 h-3.5 rounded-full bg-[#F1F3F4] shadow-md scale-0 group-hover:scale-100 transition-transform" />
+                </div>
+              </div>
             </div>
-            <div className="flex justify-between text-xs text-zinc-300 mt-1.5 tabular-nums">
+            <div className="flex justify-between text-xs font-medium text-[#BDC1C6] mt-1 tabular-nums">
               <span>{formatTime(curMs)}</span>
               <span>{formatTime(durMs)}</span>
             </div>
           </div>
         )}
 
-        <div className="flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            {!isLive && (
+        {/* Centered Google TV Circular Transport Controls */}
+        <div className="flex items-center justify-between gap-6">
+          <div className="hidden md:block text-xs text-[#9AA0A6] max-w-xs truncate">
+            {isLive ? (epgNow ? `Agora: ${epgNow.title}` : 'Transmissão ao vivo') : title}
+          </div>
+
+          <div className="flex items-center gap-4 mx-auto md:mx-0">
+            {canZap ? (
               <button
                 type="button"
-                onClick={() => seekDelta(-10)}
-                className="flex items-center gap-1.5 px-3.5 py-2.5 rounded-lg bg-white/12 hover:bg-white/22 text-white text-sm font-medium"
+                onClick={() => stepChannel(-1)}
+                className="w-12 h-12 rounded-full bg-white/12 hover:bg-[#F1F3F4] text-[#F1F3F4] hover:text-[#0E1014] flex items-center justify-center transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                title="Canal anterior (PageDown)"
+                aria-label="Canal anterior"
               >
-                <RotateCcw className="w-4 h-4" />
-                -10s
+                <ChevronDown className="w-6 h-6" />
               </button>
+            ) : (
+              !isLive && (
+                <button
+                  type="button"
+                  onClick={() => seekDelta(-10)}
+                  className="w-12 h-12 rounded-full bg-white/12 hover:bg-[#F1F3F4] text-[#F1F3F4] hover:text-[#0E1014] flex items-center justify-center transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                  title="Voltar 10s"
+                  aria-label="Voltar 10 segundos"
+                >
+                  <RotateCcw className="w-5 h-5" />
+                </button>
+              )
             )}
+
             <button
               type="button"
               onClick={onTogglePause}
-              className="flex items-center gap-2 px-6 py-2.5 rounded-lg font-bold text-sm transition-transform active:scale-95"
-              style={{
-                backgroundColor: theme.accent,
-                color: theme.isLight ? '#ffffff' : '#080a0c',
-              }}
+              className="w-14 h-14 rounded-full bg-[#F1F3F4] text-[#0E1014] hover:scale-105 active:scale-95 flex items-center justify-center shadow-xl transition-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+              aria-label={paused ? 'Continuar' : 'Pausar'}
+              title={paused ? 'Continuar (Espaço)' : 'Pausar (Espaço)'}
             >
-              {paused ? <Play className="w-4 h-4 fill-current" /> : <Pause className="w-4 h-4 fill-current" />}
-              {paused ? 'Continuar' : 'Pausar'}
+              {paused ? (
+                <Play className="w-6 h-6 fill-current ml-0.5" />
+              ) : (
+                <Pause className="w-6 h-6 fill-current" />
+              )}
             </button>
-            {!isLive && (
+
+            {canZap ? (
               <button
                 type="button"
-                onClick={() => seekDelta(10)}
-                className="flex items-center gap-1.5 px-3.5 py-2.5 rounded-lg bg-white/12 hover:bg-white/22 text-white text-sm font-medium"
+                onClick={() => stepChannel(1)}
+                className="w-12 h-12 rounded-full bg-white/12 hover:bg-[#F1F3F4] text-[#F1F3F4] hover:text-[#0E1014] flex items-center justify-center transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                title="Próximo canal (PageUp)"
+                aria-label="Próximo canal"
               >
-                <RotateCw className="w-4 h-4" />
-                +10s
+                <ChevronUp className="w-6 h-6" />
               </button>
+            ) : (
+              !isLive && (
+                <button
+                  type="button"
+                  onClick={() => seekDelta(10)}
+                  className="w-12 h-12 rounded-full bg-white/12 hover:bg-[#F1F3F4] text-[#F1F3F4] hover:text-[#0E1014] flex items-center justify-center transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                  title="Avançar 10s"
+                  aria-label="Avançar 10 segundos"
+                >
+                  <RotateCw className="w-5 h-5" />
+                </button>
+              )
             )}
           </div>
 
-          <div className="text-xs text-zinc-300" style={{ color: rgbToRgba('rgb(255,255,255)', 0.72) }}>
+          <div className="hidden lg:block text-xs text-[#9AA0A6] text-right">
             {canZap
-              ? 'PgUp/PgDn Zapping · C Canais · R Reconectar · F Tela · M Mudo · ESC Voltar'
-              : 'OK Pausar · ← / → Avançar · F Proporção · M Mudo · ESC Voltar'}
+              ? 'PgUp/PgDn Canais · C Guia · F Tela · ESC Sair'
+              : 'Espaço Pausar · ←/→ 10s · F Tela · ESC Sair'}
           </div>
         </div>
+
+        {/* Google TV Quick Live Channel Shelf inside Player */}
+        {canZap && quickStripChannels.length > 0 && onSelectChannel && (
+          <div className="mt-5 flex items-center gap-2.5 overflow-x-auto no-scrollbar pb-1">
+            {quickStripChannels.map((ch, idx) => {
+              const isCurrent = ch.url === activeUrl || ch.name === title;
+              return (
+                <button
+                  key={`strip-${ch.id || ch.name}-${idx}`}
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onSelectChannel(ch);
+                  }}
+                  className="shrink-0 px-3.5 py-2 rounded-xl flex items-center gap-2.5 text-xs font-semibold transition-all whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                  style={{
+                    backgroundColor: isCurrent ? '#F1F3F4' : 'rgba(255,255,255,0.10)',
+                    color: isCurrent ? '#0E1014' : '#E8EAED',
+                  }}
+                >
+                  {ch.logo ? (
+                    <img
+                      src={ch.logo}
+                      alt={ch.name}
+                      referrerPolicy="no-referrer"
+                      className="w-4 h-4 object-contain shrink-0"
+                    />
+                  ) : (
+                    <Tv className="w-3.5 h-3.5 shrink-0" />
+                  )}
+                  <span className="max-w-[140px] truncate">{ch.name}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
       </div>
     </div>
   );

@@ -15,14 +15,14 @@ export interface KpTheme {
 export const KP_THEMES: KpTheme[] = [
   {
     id: 0,
-    name: 'Preto e verde',
-    bg: 'rgb(14, 16, 18)',
-    panel: 'rgb(22, 25, 28)',
-    elevated: 'rgb(33, 38, 42)',
-    text: 'rgb(255, 255, 255)',
-    muted: 'rgb(179, 184, 190)',
-    accent: 'rgb(29, 185, 84)',
-    dim: 'rgb(138, 144, 152)',
+    name: 'Google TV Obsidiana',
+    bg: 'rgb(14, 16, 20)',
+    panel: 'rgb(22, 25, 31)',
+    elevated: 'rgb(34, 39, 48)',
+    text: 'rgb(238, 240, 244)',
+    muted: 'rgb(154, 160, 166)',
+    accent: 'rgb(138, 180, 248)',
+    dim: 'rgb(122, 128, 138)',
   },
   {
     id: 1,

@@ -4120,7 +4120,7 @@ async function createServer() {
       );
       await writeIfMissing(
         'Documents/Guia-KPlayer-TV.txt',
-        'KPlayer TV v3.0.0 — Android TV Box\n- Navegação 100% pelo Controle Remoto (Setas, OK, Voltar)\n- IPTV com EPG ao vivo, Filmes, Séries e Minhas Listas (.m3u/.m3u8)\n- Rádio Online, Músicas Hi-Fi com Letras .LRC, Vídeos Locais, Placar da Bola, Notícias e Clima\n- Explorador de Armazenamento Interno e Pen Drive USB\n'
+        'KPlayer TV v3.4.0 — Android TV Box\n- Navegação 100% pelo Controle Remoto (Setas, OK, Voltar)\n- Interface inspirada no Google TV e Player de Vídeo/TV Ao Vivo redesenhado\n- IPTV com EPG ao vivo, Filmes, Séries e Minhas Listas (.m3u/.m3u8)\n- Rádio Online, Músicas Hi-Fi com Letras .LRC, Vídeos Locais, Placar da Bola, Notícias e Clima\n- Explorador de Armazenamento Interno e Pen Drive USB\n'
       );
 
       // Generate a real tiny playable WAV audio sample in /Music/KPlayer-TV-Chime.wav

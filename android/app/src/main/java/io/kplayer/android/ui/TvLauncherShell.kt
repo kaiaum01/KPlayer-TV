@@ -183,10 +183,10 @@ fun TvTopLauncherBar(
     }
 
     val navTabs = listOf(
-        AndroidTab.HOME to "Início",
-        AndroidTab.IPTV to "TV & Filmes",
+        AndroidTab.HOME to "Para você",
+        AndroidTab.IPTV to "Ao vivo",
         AndroidTab.RADIO to "Rádio",
-        AndroidTab.MUSIC to "Músicas",
+        AndroidTab.MUSIC to "Biblioteca",
         AndroidTab.FOOTBALL to "Esportes",
         AndroidTab.APPS to "Apps",
     )
@@ -195,8 +195,7 @@ fun TvTopLauncherBar(
         modifier = Modifier
             .fillMaxWidth()
             .height(64.dp)
-            .background(palette.bg.copy(alpha = 0.86f))
-            .border(0.5.dp, palette.text.copy(alpha = 0.08f))
+            .background(palette.bg.copy(alpha = 0.88f))
             .padding(horizontal = 24.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -206,15 +205,15 @@ fun TvTopLauncherBar(
             text = "KPlayer TV",
             color = palette.text,
             fontSize = 19.sp,
-            fontWeight = FontWeight.ExtraBold,
+            fontWeight = FontWeight.Bold,
             maxLines = 1,
             modifier = Modifier
-                .clip(RoundedCornerShape(8.dp))
+                .clip(CircleShape)
                 .clickable { onSelectTab(AndroidTab.HOME) }
-                .padding(horizontal = 6.dp, vertical = 4.dp),
+                .padding(horizontal = 8.dp, vertical = 4.dp),
         )
 
-        // Zone 2: Single-line Horizontal Launcher Tabs with D-Pad Focus & Accent Underline
+        // Zone 2: Google TV Clean Single-Line Navigation Tabs with Pure-White Focus Pill
         LazyRow(
             modifier = Modifier
                 .weight(1f)
@@ -225,41 +224,47 @@ fun TvTopLauncherBar(
             items(navTabs) { (tab, label) ->
                 val active = tab == currentTab
                 var focused by remember { mutableStateOf(false) }
-                val scale by animateFloatAsState(if (focused) 1.06f else 1f, label = "tabScale")
+                val scale by animateFloatAsState(if (focused) 1.05f else 1f, label = "tabScale")
                 Column(
                     modifier = Modifier
                         .graphicsLayer {
                             scaleX = scale
                             scaleY = scale
                         }
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(CircleShape)
                         .onFocusChanged { focused = it.isFocused }
-                        .background(if (focused) palette.accent.copy(alpha = 0.18f) else Color.Transparent)
-                        .border(
-                            width = if (focused) 1.5.dp else 0.dp,
-                            color = if (focused) palette.accent else Color.Transparent,
-                            shape = RoundedCornerShape(10.dp),
+                        .background(
+                            when {
+                                focused -> Color(0xFFF1F3F4)
+                                else -> Color.Transparent
+                            },
                         )
                         .clickable { onSelectTab(tab) }
                         .focusable()
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                        .padding(horizontal = 14.dp, vertical = 6.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Text(
                         text = label,
-                        color = if (active || focused) palette.text else palette.muted,
+                        color = when {
+                            focused -> Color(0xFF0E1014)
+                            active -> palette.text
+                            else -> palette.muted
+                        },
                         fontSize = 14.sp,
-                        fontWeight = if (active || focused) FontWeight.Bold else FontWeight.SemiBold,
+                        fontWeight = if (active || focused) FontWeight.Bold else FontWeight.Medium,
                         maxLines = 1,
                     )
-                    Spacer(Modifier.height(4.dp))
-                    Box(
-                        modifier = Modifier
-                            .width(if (active) 28.dp else 0.dp)
-                            .height(2.5.dp)
-                            .clip(CircleShape)
-                            .background(if (active) palette.accent else Color.Transparent),
-                    )
+                    if (active && !focused) {
+                        Spacer(Modifier.height(3.dp))
+                        Box(
+                            modifier = Modifier
+                                .width(22.dp)
+                                .height(2.5.dp)
+                                .clip(CircleShape)
+                                .background(if (palette.isLight) palette.accent else Color(0xFFF1F3F4)),
+                        )
+                    }
                 }
             }
         }
@@ -643,7 +648,7 @@ fun TvLauncherHomeScreen(
                                 if (launcherStatus.isLauncherModeActive) {
                                     append("· Modo Lançador Padrão")
                                 } else {
-                                    append("· KPlayer TV v3.3.0")
+                                    append("· KPlayer TV v3.4.0")
                                 }
                             }
                             Text(
@@ -979,12 +984,12 @@ fun TvLauncherHomeScreen(
                                         }
                                     },
                                     modifier = Modifier.focusRequester(heroCtaFocusRequester),
-                                    shape = RoundedCornerShape(12.dp),
+                                    shape = CircleShape,
                                     colors = ButtonDefaults.buttonColors(
-                                        containerColor = palette.accent,
-                                        contentColor = if (palette.isLight) Color.White else Color(0xFF080A0C),
+                                        containerColor = Color(0xFFF1F3F4),
+                                        contentColor = Color(0xFF0E1014),
                                     ),
-                                    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 11.dp),
+                                    contentPadding = PaddingValues(horizontal = 22.dp, vertical = 12.dp),
                                 ) {
                                     Icon(
                                         if (activeSlide == 2) Icons.Rounded.SportsSoccer else Icons.Rounded.Tv,

@@ -65,6 +65,7 @@ import {
   tvCardStyle,
   tvPanelStyle,
 } from './components/TvMediaVisuals';
+import wpGtvHeroImg from './assets/images/gtv_hero_cinema_1795881331331.jpg';
 import wpHorizonImg from './assets/images/tv_launcher_wallpaper_horizon_1795838852366.jpg';
 import wpCinemaImg from './assets/images/tv_launcher_wallpaper_cinema_1795838852849.jpg';
 import wpObsidianImg from './assets/images/tv_hero_cinema_backdrop_1795837093300.jpg';
@@ -103,6 +104,7 @@ function hashPinCode(pin: string): string {
 }
 
 const WALLPAPERS = [
+  { id: 'gtv-cinema', label: 'Google TV Horizonte', url: wpGtvHeroImg },
   { id: 'horizon', label: 'Horizonte Alpino', url: wpHorizonImg },
   { id: 'cinema', label: 'Sala Cinema', url: wpCinemaImg },
   { id: 'obsidian', label: 'Obsidiana', url: wpObsidianImg },
@@ -172,13 +174,13 @@ const EQ_GAINS: Record<EqPresetName, [number, number, number]> = {
   Electronic: [5, 0, 5],
 };
 
-// Clean 5-item Top Bar Launcher Navigation (single-line typography, zero pill clutter)
+// Google TV 5-item Top Bar Navigation (clean single-line typography)
 const TOP_TABS: Array<{ id: TvSection; label: string; group?: TvSection[] }> = [
-  { id: 'home', label: 'Início' },
-  { id: 'iptv', label: 'TV & Filmes' },
-  { id: 'music', label: 'Rádio & Som', group: ['music', 'radio', 'videos'] },
-  { id: 'sports', label: 'Esportes & Notícias', group: ['sports', 'news', 'weather'] },
-  { id: 'apps', label: 'Apps & USB', group: ['apps', 'storage'] },
+  { id: 'home', label: 'Para você' },
+  { id: 'iptv', label: 'Ao vivo' },
+  { id: 'music', label: 'Biblioteca', group: ['music', 'radio', 'videos'] },
+  { id: 'sports', label: 'Esportes', group: ['sports', 'news', 'weather'] },
+  { id: 'apps', label: 'Apps', group: ['apps', 'storage'] },
 ];
 
 const TvClock: React.FC = () => {
@@ -1165,26 +1167,26 @@ export function App() {
         </div>
       )}
 
-      {/* TOP ANDROID TV OS LAUNCHER BAR (Clean Single-Row 3-Zone Contract) */}
+      {/* GOOGLE TV TOP NAVIGATION BAR */}
       <header
-        className="relative z-20 h-16 px-6 lg:px-10 flex items-center justify-between gap-8 shrink-0 border-b backdrop-blur-md"
+        className="relative z-20 h-16 px-6 lg:px-10 flex items-center justify-between gap-8 shrink-0 backdrop-blur-md"
         style={{
-          backgroundColor: rgbToRgba(theme.bg, 0.78),
-          borderColor: themeHairline(theme),
+          backgroundColor: section === 'home' ? rgbToRgba(theme.bg, 0.56) : rgbToRgba(theme.bg, 0.88),
+          borderBottom: section === 'home' ? '1px solid transparent' : `1px solid ${themeHairline(theme)}`,
         }}
       >
-        {/* Zone 1: Brand Wordmark (single clean element) */}
+        {/* Zone 1: Brand Wordmark */}
         <button
           type="button"
           onClick={() => navigateToSection('home')}
-          className="text-lg font-extrabold tracking-tight whitespace-nowrap shrink-0 hover:opacity-85 transition-opacity"
+          className="text-lg font-bold tracking-tight whitespace-nowrap shrink-0 hover:opacity-85 transition-opacity"
           style={{ color: theme.text }}
         >
           KPlayer TV
         </button>
 
-        {/* Zone 2: 5 Clean Single-Line Launcher Navigation Links */}
-        <nav className="flex items-center gap-6 overflow-x-auto no-scrollbar">
+        {/* Zone 2: Google TV Clean Single-Line Tabs */}
+        <nav className="flex items-center gap-7 overflow-x-auto no-scrollbar">
           {TOP_TABS.map((tab) => {
             const active = tab.group ? tab.group.includes(section) : section === tab.id;
             return (
@@ -1192,14 +1194,14 @@ export function App() {
                 key={tab.id}
                 type="button"
                 onClick={() => navigateToSection(tab.id)}
-                className="relative py-2 text-sm font-semibold whitespace-nowrap shrink-0 transition-colors"
+                className="relative py-2 text-sm font-semibold whitespace-nowrap shrink-0 transition-colors hover:text-white"
                 style={{ color: active ? theme.text : theme.muted }}
               >
                 {tab.label}
                 {active && (
                   <span
                     className="absolute bottom-0 inset-x-0 h-[2.5px] rounded-full"
-                    style={{ backgroundColor: theme.accent }}
+                    style={{ backgroundColor: theme.isLight ? theme.accent : '#F1F3F4' }}
                   />
                 )}
               </button>
@@ -1207,14 +1209,14 @@ export function App() {
           })}
         </nav>
 
-        {/* Zone 3: TV OS System Tray (Search, Weather, Clock, Ambient, Settings) */}
-        <div className="flex items-center gap-3.5 shrink-0">
+        {/* Zone 3: Minimal Google TV Utility Cluster */}
+        <div className="flex items-center gap-3 shrink-0">
           <button
             type="button"
             onClick={() => setSearchOpen(true)}
-            className="p-2 rounded-lg hover:bg-white/10 transition-colors shrink-0"
-            style={{ color: theme.muted }}
-            title="Busca global na TV (/)"
+            className="w-9 h-9 rounded-full hover:bg-white/14 flex items-center justify-center transition-colors shrink-0"
+            style={{ color: theme.text }}
+            title="Buscar na TV (/)"
             aria-label="Buscar na TV"
           >
             <Search className="w-4 h-4" />
@@ -1224,7 +1226,8 @@ export function App() {
             <button
               type="button"
               onClick={() => navigateToSection('weather')}
-              className="hidden sm:inline-flex items-center gap-1.5 text-sm font-semibold whitespace-nowrap shrink-0 hover:opacity-80 transition-opacity"
+              className="hidden sm:inline-flex items-center gap-1.5 text-sm font-medium whitespace-nowrap shrink-0 hover:opacity-80 transition-opacity"
+              style={{ color: theme.text }}
               title="Previsão do tempo"
             >
               <WeatherGlyph
@@ -1244,7 +1247,7 @@ export function App() {
           <span
             className="hidden sm:inline-flex items-center shrink-0"
             title={isOnline ? 'Conectado à rede' : 'Sem conexão de rede'}
-            style={{ color: isOnline ? theme.accent : '#ef4444' }}
+            style={{ color: isOnline ? theme.muted : '#ef4444' }}
           >
             {isOnline ? <Wifi className="w-4 h-4" /> : <WifiOff className="w-4 h-4" />}
           </span>
@@ -1254,7 +1257,7 @@ export function App() {
           <button
             type="button"
             onClick={() => setScreensaverActive(true)}
-            className="hidden md:inline-flex p-2 rounded-lg hover:bg-white/10 transition-colors shrink-0"
+            className="hidden md:inline-flex w-9 h-9 rounded-full hover:bg-white/14 items-center justify-center transition-colors shrink-0"
             style={{ color: theme.muted }}
             title="Modo Ambiente TV (S)"
             aria-label="Modo Ambiente"
@@ -1265,17 +1268,12 @@ export function App() {
           <button
             type="button"
             onClick={() => navigateToSection('settings')}
-            className="p-2 rounded-lg transition-colors shrink-0"
+            className="w-9 h-9 rounded-full flex items-center justify-center transition-colors shrink-0"
             style={{
-              backgroundColor: section === 'settings' ? theme.accent : 'transparent',
-              color:
-                section === 'settings'
-                  ? theme.isLight
-                    ? '#ffffff'
-                    : '#080a0c'
-                  : theme.muted,
+              backgroundColor: section === 'settings' ? '#F1F3F4' : 'rgba(255,255,255,0.10)',
+              color: section === 'settings' ? '#0E1014' : theme.text,
             }}
-            title="Ajustes do Launcher"
+            title="Ajustes"
             aria-label="Ajustes"
           >
             <Settings className="w-4 h-4" />

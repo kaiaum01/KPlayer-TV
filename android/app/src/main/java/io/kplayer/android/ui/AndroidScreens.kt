@@ -328,9 +328,9 @@ fun HomePortraitScreen(
                     )
                     Text(
                         text = if (launcherStatus.isLauncherModeActive) {
-                            "$deviceProfile · Barra de status oculta · v3.0.0"
+                            "$deviceProfile · Barra de status oculta · v3.4.0"
                         } else {
-                            "Android $deviceProfile · v3.0.0"
+                            "Android $deviceProfile · v3.4.0"
                         },
                         color = palette.muted,
                         fontSize = 12.sp,
@@ -1339,40 +1339,40 @@ fun VideoAndIptvPlayerOverlay(
             modifier = Modifier.fillMaxSize(),
         )
 
-        // Top 10-Foot TV OSD Bar (Title, Live EPG, Aspect Ratio, Zapping, Reconnect)
+        // Google TV Floating Top OSD Bar (Title, Live EPG, Aspect Ratio, Zapping, Reconnect)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .align(Alignment.TopCenter)
                 .background(
                     Brush.verticalGradient(
-                        colors = listOf(Color.Black.copy(alpha = 0.86f), Color.Transparent),
+                        colors = listOf(Color(0xEB080A0D), Color(0x66080A0D), Color.Transparent),
                     ),
                 )
-                .padding(horizontal = 18.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+                .padding(horizontal = 22.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 IconButton(
                     onClick = onClose,
                     modifier = Modifier
-                        .size(42.dp)
-                        .clip(RoundedCornerShape(10.dp))
+                        .size(44.dp)
+                        .clip(CircleShape)
                         .background(Color.White.copy(alpha = 0.14f)),
                 ) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Voltar", tint = Color.White)
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Voltar", tint = Color(0xFFF1F3F4))
                 }
 
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = title,
-                        color = Color.White,
+                        color = Color(0xFFF1F3F4),
                         fontWeight = FontWeight.Bold,
-                        fontSize = 17.sp,
+                        fontSize = 19.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -1382,20 +1382,20 @@ fun VideoAndIptvPlayerOverlay(
                         Text(
                             text = buildString {
                                 append("Agora: ${epgNow.title}")
-                                if (epgNow.startLabel.isNotBlank()) append(" (${epgNow.startLabel}-${epgNow.stopLabel})")
+                                if (epgNow.startLabel.isNotBlank()) append(" (${epgNow.startLabel}–${epgNow.stopLabel})")
                                 if (epgNext != null) append("  ·  A seguir: ${epgNext.title}")
                             },
-                            color = Color(0xFFD4D4D8),
+                            color = Color(0xFFBDC1C6),
                             fontSize = 12.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                     } else if (activeChannel != null && activeChannel.group.isNotBlank()) {
                         Text(
-                            text = "AO VIVO · ${activeChannel.group}",
-                            color = palette.accent,
+                            text = "Ao vivo · ${activeChannel.group}",
+                            color = Color(0xFFBDC1C6),
                             fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
+                            fontWeight = FontWeight.Medium,
                         )
                     }
                 }
@@ -1405,29 +1405,29 @@ fun VideoAndIptvPlayerOverlay(
                         onClick = { onStepChannel(-1) },
                         modifier = Modifier
                             .size(40.dp)
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(CircleShape)
                             .background(Color.White.copy(alpha = 0.14f)),
                     ) {
-                        Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Canal anterior", tint = Color.White)
+                        Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Canal anterior", tint = Color(0xFFF1F3F4))
                     }
                     IconButton(
                         onClick = { onStepChannel(1) },
                         modifier = Modifier
                             .size(40.dp)
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(CircleShape)
                             .background(Color.White.copy(alpha = 0.14f)),
                     ) {
-                        Icon(Icons.Rounded.KeyboardArrowUp, contentDescription = "Próximo canal", tint = Color.White)
+                        Icon(Icons.Rounded.KeyboardArrowUp, contentDescription = "Próximo canal", tint = Color(0xFFF1F3F4))
                     }
                 }
 
                 OutlinedButton(
                     onClick = onCycleFit,
-                    shape = RoundedCornerShape(10.dp),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    shape = CircleShape,
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                     colors = ButtonDefaults.outlinedButtonColors(
                         containerColor = Color.White.copy(alpha = 0.12f),
-                        contentColor = Color.White,
+                        contentColor = Color(0xFFF1F3F4),
                     ),
                 ) {
                     Icon(Icons.Rounded.AspectRatio, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -1440,26 +1440,26 @@ fun VideoAndIptvPlayerOverlay(
                         onClick = onReconnect,
                         modifier = Modifier
                             .size(40.dp)
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(CircleShape)
                             .background(Color.White.copy(alpha = 0.14f)),
                     ) {
-                        Icon(Icons.Rounded.Refresh, contentDescription = "Reconectar", tint = Color.White)
+                        Icon(Icons.Rounded.Refresh, contentDescription = "Reconectar", tint = Color(0xFFF1F3F4))
                     }
                 }
 
                 if (channels.isNotEmpty()) {
                     Button(
                         onClick = { showChannelDrawer = !showChannelDrawer },
-                        shape = RoundedCornerShape(10.dp),
+                        shape = CircleShape,
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = if (showChannelDrawer) palette.accent else Color.White.copy(alpha = 0.18f),
-                            contentColor = if (showChannelDrawer && !palette.isLight) Color(0xFF080A0C) else Color.White,
+                            containerColor = if (showChannelDrawer) Color(0xFFF1F3F4) else Color.White.copy(alpha = 0.16f),
+                            contentColor = if (showChannelDrawer) Color(0xFF0E1014) else Color(0xFFF1F3F4),
                         ),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                     ) {
                         Icon(Icons.AutoMirrored.Rounded.List, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Canais (${channels.size})", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text("Guia (${channels.size})", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -1473,8 +1473,8 @@ fun VideoAndIptvPlayerOverlay(
                         .fillMaxWidth()
                         .height(3.dp)
                         .clip(CircleShape),
-                    color = palette.accent,
-                    trackColor = Color.White.copy(alpha = 0.2f),
+                    color = Color(0xFFF1F3F4),
+                    trackColor = Color.White.copy(alpha = 0.22f),
                 )
             }
 
@@ -1483,43 +1483,48 @@ fun VideoAndIptvPlayerOverlay(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(Color(0xD918181B))
-                        .border(1.dp, palette.accent.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(Color(0xE613161B))
+                        .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(16.dp))
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Text(errorMessage, color = Color.White, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                    Text(errorMessage, color = Color(0xFFF1F3F4), fontSize = 12.sp, modifier = Modifier.weight(1f))
                     Button(
                         onClick = onReconnect,
-                        shape = RoundedCornerShape(8.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = palette.accent),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        shape = CircleShape,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFFF1F3F4),
+                            contentColor = Color(0xFF0E1014),
+                        ),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                     ) {
-                        Text("Reconectar", color = if (palette.isLight) Color.White else Color(0xFF080A0C), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text("Reconectar", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }
         }
 
-        // Slide-over Right Zapping Channel Drawer (switch channels without exiting video)
+        // Google TV Floating Slide-Over Live Guide Drawer
         if (showChannelDrawer && channels.isNotEmpty()) {
             Column(
                 modifier = Modifier
                     .align(Alignment.CenterEnd)
                     .fillMaxHeight()
-                    .width(300.dp)
-                    .background(Color(0xEB0E1015))
-                    .border(1.dp, Color.White.copy(alpha = 0.12f))
-                    .padding(top = 74.dp, start = 14.dp, end = 14.dp, bottom = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                    .width(320.dp)
+                    .padding(14.dp)
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(Color(0xF213161B))
+                    .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(24.dp))
+                    .padding(horizontal = 16.dp, vertical = 18.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text(
-                    text = "Zapping de Canais",
-                    color = Color.White,
+                    text = "Guia ao vivo",
+                    color = Color(0xFFF1F3F4),
                     fontWeight = FontWeight.Bold,
-                    fontSize = 15.sp,
+                    fontSize = 16.sp,
                 )
                 LazyColumn(
                     modifier = Modifier.weight(1f),
@@ -1528,41 +1533,33 @@ fun VideoAndIptvPlayerOverlay(
                     items(channels, key = { it.id }) { ch ->
                         val isCurrent = ch.id == activeChannel?.id
                         var focused by remember { mutableStateOf(false) }
+                        val inverted = isCurrent || focused
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
+                                .clip(RoundedCornerShape(14.dp))
                                 .background(
-                                    when {
-                                        isCurrent -> palette.accent.copy(alpha = 0.22f)
-                                        focused -> Color.White.copy(alpha = 0.14f)
-                                        else -> Color.White.copy(alpha = 0.06f)
-                                    },
+                                    if (inverted) Color(0xFFF1F3F4) else Color.White.copy(alpha = 0.06f),
                                 )
                                 .onFocusChanged { focused = it.isFocused }
-                                .border(
-                                    width = if (focused || isCurrent) 1.5.dp else 0.dp,
-                                    color = if (focused || isCurrent) palette.accent else Color.Transparent,
-                                    shape = RoundedCornerShape(12.dp),
-                                )
                                 .clickable {
                                     onSelectChannel(ch)
                                     showChannelDrawer = false
                                 }
                                 .focusable()
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                                .padding(horizontal = 14.dp, vertical = 11.dp),
                         ) {
                             Text(
                                 text = ch.name,
-                                color = if (isCurrent) palette.accent else Color.White,
+                                color = if (inverted) Color(0xFF0E1014) else Color(0xFFF1F3F4),
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 13.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Text(
-                                text = ch.epgNow?.title ?: ch.group.ifBlank { "Ao vivo" },
-                                color = Color(0xFFA1A1AA),
+                                text = ch.epgNow?.title ?: ch.group.ifBlank { "Transmissão ao vivo" },
+                                color = if (inverted) Color(0xFF3C4043) else Color(0xFF9AA0A6),
                                 fontSize = 11.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -2727,7 +2724,7 @@ fun SettingsAndTermsSheet(
                             Column {
                                 Text("Auto-Update (GitHub Releases & Updater)", color = palette.text, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                                 Text(
-                                    text = "Instalada: v${updateInfo?.currentVersion ?: "3.3.0"} · Mais recente: v${updateInfo?.latestVersion ?: "3.3.0"}",
+                                    text = "Instalada: v${updateInfo?.currentVersion ?: "3.4.0"} · Mais recente: v${updateInfo?.latestVersion ?: "3.4.0"}",
                                     color = palette.muted,
                                     fontSize = 12.sp,
                                 )
@@ -3027,7 +3024,7 @@ fun AdaptiveNavRail(
                 Spacer(Modifier.width(10.dp))
                 Column {
                     Text("KPlayer TV", color = palette.text, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
-                    Text("v3.3.0", color = palette.accent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                    Text("v3.4.0", color = palette.accent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         }

@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   AppWindow,
+  ChevronRight,
   CloudSun,
   Film,
   HardDrive,
@@ -11,7 +12,6 @@ import {
   Pause,
   Play,
   Radio,
-  Settings,
   Sparkles,
   Star,
   Trophy,
@@ -30,6 +30,9 @@ import type {
 import { describeWeatherCode, formatWeatherLocationShort } from '../utils/weather';
 import { VinylArt, rgbToRgba, themeHairline } from './TvMediaVisuals';
 import { WeatherGlyph } from './TvWeatherView';
+import gtvSportsImg from '../assets/images/gtv_shelf_sports_1795881331270.jpg';
+import gtvMusicImg from '../assets/images/gtv_shelf_music_1795881332643.jpg';
+import wpCinemaImg from '../assets/images/tv_launcher_wallpaper_cinema_1795838852849.jpg';
 
 export interface PinnedTvApp {
   id: string;
@@ -160,10 +163,10 @@ export const TvLauncherHome: React.FC<{
     : null;
 
   const HERO_SLIDES = [
-    { id: 0, label: 'Clima & Semana' },
-    { id: 1, label: 'Notícias' },
-    { id: 2, label: 'Meu Time' },
-    { id: 3, label: 'TV ao Vivo' },
+    { id: 0, label: 'Destaque' },
+    { id: 1, label: 'Clima' },
+    { id: 2, label: 'Notícias' },
+    { id: 3, label: 'Meu Time' },
   ] as const;
 
   const [activeSlide, setActiveSlide] = useState<number>(0);
@@ -176,7 +179,7 @@ export const TvLauncherHome: React.FC<{
     const id = window.setInterval(() => {
       setActiveSlide((prev) => {
         const next = (prev + 1) % HERO_SLIDES.length;
-        if (next === 1 && headlines.length > 0) {
+        if (next === 2 && headlines.length > 0) {
           setNewsIdx((n) => (n + 1) % headlines.length);
         }
         return next;
@@ -203,287 +206,232 @@ export const TvLauncherHome: React.FC<{
 
   const currentHeadline = headlines[newsIdx] ?? headlines[0] ?? null;
 
-  const builtInModules: Array<{
-    target: LauncherTarget;
-    title: string;
-    subtitle: string;
-    icon: React.ComponentType<{ className?: string; style?: React.CSSProperties }>;
-  }> = [
-    { target: 'iptv-live', title: 'TV ao Vivo', subtitle: 'Canais + Guia EPG', icon: Tv },
-    { target: 'iptv-movies', title: 'Filmes & Séries', subtitle: 'Catálogo sob demanda', icon: Film },
-    { target: 'radio', title: 'Rádio Online', subtitle: 'Brasil e mundo', icon: Radio },
-    { target: 'music', title: 'Músicas Hi-Fi', subtitle: 'Letras .LRC e EQ', icon: Music2 },
-    { target: 'videos', title: 'Vídeos Locais', subtitle: 'MP4, MKV e USB', icon: Play },
-    { target: 'sports', title: 'Placar da Bola', subtitle: 'Jogos ao vivo', icon: Trophy },
-    { target: 'news', title: 'Notícias', subtitle: 'Manchetes do dia', icon: Newspaper },
-    { target: 'weather', title: 'Clima', subtitle: 'Previsão 7 dias', icon: CloudSun },
-    { target: 'storage', title: 'Pen Drive USB', subtitle: 'Arquivos e listas', icon: HardDrive },
-    { target: 'apps', title: 'Apps da TV', subtitle: 'Apps instalados', icon: AppWindow },
-  ];
-
   const featuredMatches = useMemo(() => {
     const live = matches.filter((m) => m.state === 'in');
-    return (live.length > 0 ? live : matches).slice(0, 4);
+    return (live.length > 0 ? live : matches).slice(0, 6);
   }, [matches]);
+
+  const featuredChannels = useMemo(() => quickChannels.slice(0, 10), [quickChannels]);
+  const featuredRadios = useMemo(() => quickRadios.slice(0, 6), [quickRadios]);
 
   const nowTitle = activeRadio ? activeRadio.name : activeTrack?.title || '';
   const nowSub = activeRadio
     ? `Rádio ao vivo · ${activeRadio.country || 'Brasil'}`
     : activeTrack
-    ? `${activeTrack.artist} · ${activeTrack.format}`
-    : '';
+      ? `${activeTrack.artist} · ${activeTrack.format}`
+      : '';
+
+  const heroBackdrop =
+    activeSlide === 3 ? gtvSportsImg : wallpaperUrl;
+
+  const exploreCards: Array<{
+    target: LauncherTarget;
+    title: string;
+    subtitle: string;
+    artwork?: string;
+    accent: string;
+    icon: React.ComponentType<{ className?: string }>;
+  }> = [
+    {
+      target: 'iptv-movies',
+      title: 'Filmes & Séries',
+      subtitle: 'Catálogo sob demanda em tela cheia',
+      artwork: wpCinemaImg,
+      accent: '#8ab4f8',
+      icon: Film,
+    },
+    {
+      target: 'sports',
+      title: 'Placar da Bola',
+      subtitle: `${matches.filter((m) => m.state === 'in').length} jogos ao vivo · Estatísticas`,
+      artwork: gtvSportsImg,
+      accent: '#34d399',
+      icon: Trophy,
+    },
+    {
+      target: 'music',
+      title: 'Músicas Hi-Fi',
+      subtitle: 'Equalizador, letras .LRC e visualizador',
+      artwork: gtvMusicImg,
+      accent: '#f59e0b',
+      icon: Music2,
+    },
+    {
+      target: 'radio',
+      title: 'Rádio Online',
+      subtitle: 'Estações ao vivo do Brasil e do mundo',
+      accent: '#60a5fa',
+      icon: Radio,
+    },
+    {
+      target: 'videos',
+      title: 'Vídeos & USB',
+      subtitle: 'Reprodução direta MP4, MKV e Pen Drive',
+      accent: '#a78bfa',
+      icon: HardDrive,
+    },
+    {
+      target: 'news',
+      title: 'Notícias & Clima',
+      subtitle: 'Manchetes em tempo real e previsão 7 dias',
+      accent: '#38bdf8',
+      icon: Newspaper,
+    },
+  ];
 
   return (
-    <div className="h-full overflow-y-auto pr-1 pb-10 space-y-10">
-      {/* 1. CINEMA SPOTLIGHT STAGE — 4-Slide Auto-Rotating TV Launcher Hero */}
+    <div className="h-full overflow-y-auto no-scrollbar pb-12">
+      {/* 1. GOOGLE TV FULL-BLEED AMBIENT CINEMA HERO (Edge-to-Edge Scrim, Zero Boxy Borders) */}
       <section
         onMouseEnter={() => setHeroPaused(true)}
         onMouseLeave={() => setHeroPaused(false)}
-        className="relative rounded-3xl overflow-hidden min-h-[360px] lg:min-h-[395px] flex flex-col justify-between p-8 lg:p-10"
-        style={{
-          border: `1px solid ${rgbToRgba('rgb(255,255,255)', 0.12)}`,
-          boxShadow: '0 28px 80px rgba(0, 0, 0, 0.48)',
-        }}
+        className="relative -mx-6 lg:-mx-10 -mt-6 min-h-[395px] lg:min-h-[450px] flex flex-col justify-end px-8 lg:px-14 pt-10 pb-10 overflow-hidden"
       >
         <img
-          src={wallpaperUrl}
-          alt="Fundo KPlayer TV Launcher"
-          referrerPolicy="no-referrer"
-          className="absolute inset-0 w-full h-full object-cover transition-opacity duration-500"
+          src={heroBackdrop}
+          alt="Fundo KPlayer TV"
+          className="absolute inset-0 w-full h-full object-cover object-center transition-all duration-700"
         />
-        <div className="absolute inset-0 bg-gradient-to-r from-black/92 via-black/68 to-black/25" />
-        <div className="absolute inset-0 bg-gradient-to-t from-black/84 via-transparent to-black/30" />
+        {/* Signature Google TV Dual Scrim (Left Editorial Fade + Bottom Seamless Melt into Canvas) */}
+        <div
+          className="absolute inset-0"
+          style={{
+            background: `linear-gradient(90deg, ${rgbToRgba(theme.bg, 0.96)} 0%, ${rgbToRgba(theme.bg, 0.78)} 42%, ${rgbToRgba(theme.bg, 0.22)} 76%, transparent 100%)`,
+          }}
+        />
+        <div
+          className="absolute inset-0"
+          style={{
+            background: `linear-gradient(180deg, ${rgbToRgba(theme.bg, 0.35)} 0%, transparent 32%, ${rgbToRgba(theme.bg, 0.78)} 78%, ${theme.bg} 100%)`,
+          }}
+        />
 
-        {/* Top Bar: Greeting + Slide Switcher Tabs + Wallpaper */}
-        <div className="relative z-10 flex flex-wrap items-center justify-between gap-4 text-sm text-zinc-200">
-          <div className="flex items-center gap-2.5 font-medium">
-            <span style={{ color: theme.accent }} className="font-bold">
-              {greeting}
-            </span>
-            {weatherData && weatherInfo && (
-              <>
-                <span aria-hidden="true" className="text-zinc-500">·</span>
-                <button
-                  type="button"
-                  onClick={() => onNavigate('weather')}
-                  className="inline-flex items-center gap-1.5 hover:text-white transition-colors"
-                >
-                  <WeatherGlyph kind={weatherInfo.icon} className="w-4 h-4" color={theme.accent} />
-                  <span className="tabular-nums font-semibold">
-                    {Math.round(weatherData.current.temp)}°C
+        {/* Hero Content Grid */}
+        <div className="relative z-10 flex flex-col lg:flex-row lg:items-end justify-between gap-8">
+          <div className="max-w-2xl space-y-5">
+            {/* Quiet Editorial Kicker */}
+            <div className="flex flex-wrap items-center gap-2.5 text-xs sm:text-sm font-medium text-[#BDC1C6]">
+              <span className="font-semibold text-[#F1F3F4]">{greeting}</span>
+              {weatherData && weatherInfo && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className="tabular-nums">
+                    {Math.round(weatherData.current.temp)}°C em {formatWeatherLocationShort(weatherData.location)}
                   </span>
-                  <span className="text-zinc-300">
-                    {formatWeatherLocationShort(weatherData.location)}
-                  </span>
-                </button>
-              </>
-            )}
-            {launcherModeActive && (
-              <>
-                <span aria-hidden="true" className="text-zinc-500">·</span>
-                <span className="text-xs font-semibold text-zinc-200">
-                  Modo Lançador Padrão
-                </span>
-              </>
-            )}
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <div
-              className="flex items-center gap-1 p-1 rounded-xl backdrop-blur-md"
-              style={{
-                backgroundColor: 'rgba(255, 255, 255, 0.09)',
-                border: '1px solid rgba(255, 255, 255, 0.12)',
-              }}
-            >
-              {HERO_SLIDES.map((s) => {
-                const active = activeSlide === s.id;
-                return (
-                  <button
-                    key={s.id}
-                    type="button"
-                    onClick={() => setActiveSlide(s.id)}
-                    className="px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
-                    style={{
-                      backgroundColor: active ? theme.accent : 'transparent',
-                      color: active ? (theme.isLight ? '#ffffff' : '#080a0c') : '#e4e4e7',
-                    }}
-                  >
-                    {s.label}
-                  </button>
-                );
-              })}
+                </>
+              )}
+              <span aria-hidden="true">·</span>
+              <span>{launcherModeActive ? 'Lançador Padrão da TV' : 'Para você'}</span>
             </div>
-            <button
-              type="button"
-              onClick={onCycleWallpaper}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-zinc-300 hover:text-white hover:bg-white/10 transition-colors whitespace-nowrap"
-              title={`Trocar fundo (${wallpaperLabel})`}
-            >
-              <Sparkles className="w-3.5 h-3.5" style={{ color: theme.accent }} />
-              <span className="hidden sm:inline">{wallpaperLabel}</span>
-            </button>
-          </div>
-        </div>
 
-        {/* Center-Bottom Rotating Focal Anchor */}
-        <div className="relative z-10 mt-8 flex flex-col lg:flex-row lg:items-end justify-between gap-8">
-          <div className="max-w-2xl space-y-4 flex-1 min-w-0">
-            {/* SLIDE 0: CLIMA AGORA + PREVISÃO PARA A SEMANA */}
+            {/* Rotating Google TV Editorial Stage */}
             {activeSlide === 0 && (
-              <div className="space-y-3.5">
-                <div className="flex items-center gap-3">
-                  {weatherInfo ? (
-                    <WeatherGlyph kind={weatherInfo.icon} className="w-9 h-9 shrink-0" color={theme.accent} />
-                  ) : (
-                    <CloudSun className="w-9 h-9 shrink-0" style={{ color: theme.accent }} />
-                  )}
-                  <div className="min-w-0">
-                    <h1 className="text-3xl lg:text-4xl font-extrabold tracking-tight text-white leading-tight tabular-nums">
-                      {weatherData && weatherInfo
-                        ? `${Math.round(weatherData.current.temp)}°C agora · ${weatherInfo.label}`
-                        : 'Carregando clima local...'}
-                    </h1>
-                    <p className="text-sm text-zinc-300">
-                      {weatherData
-                        ? `${formatWeatherLocationShort(weatherData.location)} · Previsão para a semana`
-                        : 'Previsão automática de 7 dias para sua cidade'}
-                    </p>
-                  </div>
-                </div>
+              <div className="space-y-3 kp-ticker-in">
+                <h1 className="text-3xl sm:text-4xl lg:text-[46px] font-bold tracking-tight leading-[1.08] text-[#F1F3F4] [text-wrap:balance]">
+                  Sua TV ao vivo, filmes e apps em um só lugar
+                </h1>
+                <p className="text-sm sm:text-base text-[#BDC1C6] max-w-xl leading-relaxed">
+                  Assista canais com guia EPG em tempo real, acompanhe o placar da bola com estatísticas completas e navegue pelos seus aplicativos favoritos.
+                </p>
+              </div>
+            )}
 
-                {weatherData && weatherData.daily.length > 0 && (
-                  <div className="grid grid-cols-3 sm:grid-cols-6 gap-2.5 pt-1">
-                    {weatherData.daily.slice(0, 6).map((day, idx) => {
-                      const info = describeWeatherCode(day.weatherCode, true);
-                      return (
-                        <button
-                          key={day.date}
-                          type="button"
-                          onClick={() => onNavigate('weather')}
-                          className="rounded-xl px-3 py-2.5 text-left backdrop-blur-md transition-transform hover:scale-[1.03]"
-                          style={{
-                            backgroundColor: 'rgba(255, 255, 255, 0.10)',
-                            border: '1px solid rgba(255, 255, 255, 0.12)',
-                          }}
-                        >
-                          <div className="flex items-center justify-between gap-1">
-                            <span className="text-xs font-bold" style={{ color: theme.accent }}>
+            {activeSlide === 1 && (
+              <div className="space-y-4 kp-ticker-in">
+                {weatherData && weatherInfo ? (
+                  <>
+                    <div className="flex items-center gap-4">
+                      <WeatherGlyph kind={weatherInfo.icon} className="w-11 h-11 shrink-0" color="#F1F3F4" />
+                      <div>
+                        <h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-[#F1F3F4] tabular-nums">
+                          {Math.round(weatherData.current.temp)}°C · {weatherInfo.label}
+                        </h1>
+                        <p className="text-sm text-[#BDC1C6]">
+                          {formatWeatherLocationShort(weatherData.location)} · Previsão estendida para a semana
+                        </p>
+                      </div>
+                    </div>
+                    {weatherData.daily.length > 0 && (
+                      <div className="flex items-center gap-3 overflow-x-auto no-scrollbar pt-1">
+                        {weatherData.daily.slice(0, 6).map((day, idx) => (
+                          <div
+                            key={day.date}
+                            className="shrink-0 min-w-[84px] rounded-2xl px-3 py-2.5 bg-white/[0.08] backdrop-blur-md"
+                          >
+                            <div className="text-[11px] font-semibold text-[#9AA0A6]">
                               {formatDayShortPt(day.date, idx)}
-                            </span>
-                            <WeatherGlyph kind={info.icon} className="w-3.5 h-3.5" color="#e4e4e7" />
+                            </div>
+                            <div className="text-sm font-bold text-[#F1F3F4] tabular-nums mt-0.5">
+                              {Math.round(day.tempMax)}° / {Math.round(day.tempMin)}°
+                            </div>
+                            <div className="text-[11px] text-[#BDC1C6] tabular-nums">
+                              {day.precipProbMax > 0 ? `${day.precipProbMax}% chuva` : 'Estável'}
+                            </div>
                           </div>
-                          <div className="text-sm font-extrabold text-white tabular-nums mt-1">
-                            {Math.round(day.tempMax)}° <span className="text-zinc-400 font-semibold">/ {Math.round(day.tempMin)}°</span>
-                          </div>
-                          <div className="text-[11px] text-zinc-300 truncate mt-0.5 tabular-nums">
-                            {day.precipProbMax > 0 ? `${day.precipProbMax}% chuva` : info.label}
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
+                        ))}
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <h1 className="text-3xl font-bold text-[#F1F3F4]">
+                    Atualizando previsão do tempo local...
+                  </h1>
                 )}
               </div>
             )}
 
-            {/* SLIDE 1: NOTÍCIA EM DESTAQUE */}
-            {activeSlide === 1 && (
-              <div className="space-y-3">
-                <div className="flex items-center gap-2 text-xs font-bold" style={{ color: theme.accent }}>
-                  <Newspaper className="w-4 h-4" />
-                  <span>
-                    {currentHeadline
-                      ? `Notícia em destaque · ${currentHeadline.source}${currentHeadline.categoryLabel ? ` · ${currentHeadline.categoryLabel}` : ''}`
-                      : 'Manchetes em tempo real'}
-                  </span>
+            {activeSlide === 2 && (
+              <div className="space-y-3 kp-ticker-in">
+                <div className="text-xs font-semibold uppercase tracking-wider text-[#9AA0A6]">
+                  {currentHeadline ? `${currentHeadline.source} · Manchete em destaque` : 'Notícias em tempo real'}
                 </div>
-                <h1
-                  className="text-2xl lg:text-4xl font-extrabold tracking-tight text-white leading-[1.14] line-clamp-2"
-                  style={{ textWrap: 'balance' }}
-                >
-                  {currentHeadline?.title || 'Carregando principais notícias do Brasil e do mundo...'}
+                <h1 className="text-2xl sm:text-3xl lg:text-4xl font-bold tracking-tight leading-[1.14] text-[#F1F3F4] line-clamp-2 [text-wrap:balance]">
+                  {currentHeadline?.title || 'Carregando principais manchetes do dia...'}
                 </h1>
                 {currentHeadline?.description && (
-                  <p className="text-sm lg:text-base text-zinc-200 leading-relaxed line-clamp-2 max-w-xl">
+                  <p className="text-sm text-[#BDC1C6] line-clamp-2 max-w-xl leading-relaxed">
                     {currentHeadline.description}
                   </p>
                 )}
               </div>
             )}
 
-            {/* SLIDE 2: PLACAR DO SEU TIME */}
-            {activeSlide === 2 && (
-              <div className="space-y-3">
-                <div className="flex items-center gap-2 text-xs font-bold" style={{ color: theme.accent }}>
-                  <Star className="w-4 h-4 fill-current" />
-                  <span>
-                    {favoriteMatch
-                      ? `Seu time (${favoriteTeam}) · ${favoriteMatch.league}`
-                      : `Seu time: ${favoriteTeam} · Destaque da rodada`}
-                  </span>
+            {activeSlide === 3 && (
+              <div className="space-y-4 kp-ticker-in">
+                <div className="text-xs font-semibold text-[#BDC1C6]">
+                  {favoriteMatch
+                    ? `Seu time (${favoriteTeam}) · ${favoriteMatch.league}`
+                    : `Placar da Bola · ${favoriteTeam}`}
                 </div>
-
                 {highlightedMatch ? (
                   <button
                     type="button"
                     onClick={() => onOpenMatch(highlightedMatch)}
-                    className="w-full max-w-xl rounded-2xl px-5 py-4 text-left backdrop-blur-md transition-transform hover:scale-[1.01] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
-                    style={{
-                      backgroundColor: 'rgba(255, 255, 255, 0.11)',
-                      border: `1px solid ${highlightedMatch.state === 'in' ? theme.accent : 'rgba(255,255,255,0.16)'}`,
-                    }}
+                    className="gtv-card text-left inline-flex flex-wrap items-center gap-4 sm:gap-6 px-6 py-4 rounded-2xl bg-white/[0.10] backdrop-blur-xl"
                   >
-                    <div className="flex items-center justify-between gap-4">
-                      <div className="flex items-center gap-2.5 flex-1 min-w-0">
-                        {highlightedMatch.homeLogo && (
-                          <img
-                            src={highlightedMatch.homeLogo}
-                            alt={highlightedMatch.home}
-                            referrerPolicy="no-referrer"
-                            className="w-9 h-9 object-contain shrink-0"
-                          />
-                        )}
-                        <span className="text-lg lg:text-xl font-extrabold text-white truncate">
-                          {highlightedMatch.home}
-                        </span>
-                      </div>
-                      <div className="text-center shrink-0 px-3">
-                        <div className="text-2xl lg:text-3xl font-black tabular-nums" style={{ color: theme.accent }}>
-                          {highlightedMatch.score || 'vs'}
-                        </div>
-                        <div className="text-[11px] font-bold text-zinc-200 tabular-nums">
-                          {highlightedMatch.state === 'in' ? `● ${highlightedMatch.status}` : highlightedMatch.status}
-                        </div>
-                      </div>
-                      <div className="flex items-center justify-end gap-2.5 flex-1 min-w-0">
-                        <span className="text-lg lg:text-xl font-extrabold text-white truncate text-right">
-                          {highlightedMatch.away}
-                        </span>
-                        {highlightedMatch.awayLogo && (
-                          <img
-                            src={highlightedMatch.awayLogo}
-                            alt={highlightedMatch.away}
-                            referrerPolicy="no-referrer"
-                            className="w-9 h-9 object-contain shrink-0"
-                          />
-                        )}
-                      </div>
-                    </div>
-                    <div className="text-xs text-zinc-300 mt-2.5 truncate">
-                      {highlightedMatch.preview || 'Clique para ver estatísticas completas, lances e escalações da partida'}
-                    </div>
+                    <span className="text-xl sm:text-2xl font-bold text-[#F1F3F4]">
+                      {highlightedMatch.home}
+                    </span>
+                    <span className="text-2xl sm:text-3xl font-extrabold tabular-nums text-[#F1F3F4]">
+                      {highlightedMatch.score}
+                    </span>
+                    <span className="text-xl sm:text-2xl font-bold text-[#F1F3F4]">
+                      {highlightedMatch.away}
+                    </span>
+                    <span className="text-xs font-semibold text-[#BDC1C6]">
+                      {highlightedMatch.status}
+                    </span>
                   </button>
                 ) : (
-                  <h1 className="text-2xl lg:text-3xl font-extrabold text-white">
-                    Acompanhe {favoriteTeam} no Placar da Bola
+                  <h1 className="text-2xl sm:text-3xl font-bold text-[#F1F3F4]">
+                    Acompanhe seu time e as partidas ao vivo
                   </h1>
                 )}
 
                 {showTeamPicker && (
-                  <div className="flex flex-wrap gap-1.5 pt-1">
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
                     {POPULAR_CLUBS.map((club) => {
-                      const selected = club.toLowerCase() === favoriteTeam.toLowerCase();
+                      const active = club.toLowerCase() === favoriteTeam.toLowerCase();
                       return (
                         <button
                           key={club}
@@ -492,10 +440,10 @@ export const TvLauncherHome: React.FC<{
                             onSelectFavoriteTeam(club);
                             setShowTeamPicker(false);
                           }}
-                          className="px-3 py-1 rounded-lg text-xs font-bold transition-colors"
+                          className="px-3.5 py-1.5 rounded-full text-xs font-semibold transition-colors"
                           style={{
-                            backgroundColor: selected ? theme.accent : 'rgba(255,255,255,0.14)',
-                            color: selected ? (theme.isLight ? '#ffffff' : '#080a0c') : '#ffffff',
+                            backgroundColor: active ? '#F1F3F4' : 'rgba(255,255,255,0.12)',
+                            color: active ? '#0E1014' : '#F1F3F4',
                           }}
                         >
                           {club}
@@ -507,593 +455,504 @@ export const TvLauncherHome: React.FC<{
               </div>
             )}
 
-            {/* SLIDE 3: TV AO VIVO & LAUNCHER */}
-            {activeSlide === 3 && (
-              <div className="space-y-3">
-                <h1
-                  className="text-3xl lg:text-5xl font-extrabold tracking-tight text-white leading-[1.08]"
-                  style={{ textWrap: 'balance' }}
+            {/* Google TV Signature Primary White CTA + Frosted Secondary CTA */}
+            <div className="flex flex-wrap items-center gap-3 pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  if (activeSlide === 1) onNavigate('weather');
+                  else if (activeSlide === 2) onNavigate('news');
+                  else if (activeSlide === 3) {
+                    if (highlightedMatch) onOpenMatch(highlightedMatch);
+                    else onNavigate('sports');
+                  } else {
+                    const firstCh = featuredChannels[0];
+                    if (firstCh) onPlayChannel(firstCh);
+                    else onNavigate('iptv-live');
+                  }
+                }}
+                className="inline-flex items-center gap-2.5 px-6 py-3 rounded-full text-sm font-bold bg-[#F1F3F4] text-[#0E1014] hover:scale-[1.04] active:scale-[0.98] transition-transform shadow-lg whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-[#0E1014]"
+              >
+                <Play className="w-4 h-4 fill-current" />
+                {activeSlide === 1
+                  ? 'Abrir previsão completa'
+                  : activeSlide === 2
+                    ? 'Ler notícias'
+                    : activeSlide === 3
+                      ? 'Estatísticas da partida'
+                      : 'Assistir TV ao vivo'}
+              </button>
+
+              {activeSlide === 3 ? (
+                <button
+                  type="button"
+                  onClick={() => setShowTeamPicker((v) => !v)}
+                  className="inline-flex items-center gap-2 px-5 py-3 rounded-full text-sm font-semibold bg-white/12 hover:bg-white/22 text-[#F1F3F4] backdrop-blur-md transition-colors whitespace-nowrap"
                 >
-                  Tudo na sua TV, <span style={{ color: theme.accent }}>direto na tela inicial.</span>
-                </h1>
-                <p className="text-sm lg:text-base text-zinc-200 leading-relaxed max-w-xl">
-                  Canais IPTV com guia EPG, filmes, séries, rádios, músicas Hi-Fi, esportes ao vivo, notícias, clima e seus aplicativos Android reunidos em um só lançador.
-                </p>
+                  <Star className="w-4 h-4" />
+                  {showTeamPicker ? 'Fechar lista' : `Trocar time (${favoriteTeam})`}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={onOpenDefaultSetup}
+                  className="inline-flex items-center gap-2 px-5 py-3 rounded-full text-sm font-semibold bg-white/12 hover:bg-white/22 text-[#F1F3F4] backdrop-blur-md transition-colors whitespace-nowrap"
+                >
+                  <Home className="w-4 h-4" />
+                  {launcherModeActive ? 'Launcher ativo' : 'Definir como Home'}
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={onCycleWallpaper}
+                className="inline-flex items-center gap-1.5 px-4 py-3 rounded-full text-xs font-medium bg-white/[0.08] hover:bg-white/18 text-[#BDC1C6] hover:text-[#F1F3F4] backdrop-blur-md transition-colors whitespace-nowrap"
+                title={`Fundo atual: ${wallpaperLabel}`}
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                Ambiente
+              </button>
+            </div>
+          </div>
+
+          {/* Right Side: Active Audio Mini-Card (if playing) + Minimal Google TV Slide Selector */}
+          <div className="flex flex-col items-start lg:items-end gap-4 shrink-0">
+            {(activeTrack || activeRadio) && (
+              <div className="flex items-center gap-3.5 px-4 py-3 rounded-2xl bg-[#13161B]/85 backdrop-blur-xl border border-white/10 max-w-xs">
+                <VinylArt
+                  theme={theme}
+                  size={44}
+                  spinning={isAudioPlaying}
+                  coverUrl={activeRadio?.favicon || activeTrack?.coverUrl}
+                  label={nowTitle}
+                />
+                <div className="min-w-0 flex-1">
+                  <div className="text-sm font-semibold text-[#F1F3F4] truncate">{nowTitle}</div>
+                  <div className="text-xs text-[#9AA0A6] truncate">{nowSub}</div>
+                </div>
+                <button
+                  type="button"
+                  onClick={onToggleAudioPlay}
+                  className="w-9 h-9 rounded-full bg-[#F1F3F4] text-[#0E1014] flex items-center justify-center shrink-0 hover:scale-105 transition-transform"
+                  aria-label={isAudioPlaying ? 'Pausar áudio' : 'Tocar áudio'}
+                >
+                  {isAudioPlaying ? (
+                    <Pause className="w-4 h-4 fill-current" />
+                  ) : (
+                    <Play className="w-4 h-4 fill-current ml-0.5" />
+                  )}
+                </button>
               </div>
             )}
 
-            {/* Primary Hero Action Row (Contextual per slide + always-available TV / Launcher actions) */}
-            <div className="pt-1 flex flex-wrap items-center gap-3">
-              {activeSlide === 0 && (
-                <button
-                  type="button"
-                  onClick={() => onNavigate('weather')}
-                  className="inline-flex items-center gap-2.5 px-6 py-3 rounded-xl text-sm font-bold whitespace-nowrap transition-transform hover:scale-[1.02] active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
-                  style={{
-                    backgroundColor: theme.accent,
-                    color: theme.isLight ? '#ffffff' : '#080a0c',
-                  }}
-                >
-                  <CloudSun className="w-4 h-4" />
-                  Ver Previsão Completa
-                </button>
-              )}
-
-              {activeSlide === 1 && (
-                <>
+            {/* Minimal Google TV Slide Indicators */}
+            <div className="flex items-center gap-2">
+              {HERO_SLIDES.map((s) => {
+                const selected = activeSlide === s.id;
+                return (
                   <button
+                    key={s.id}
                     type="button"
-                    onClick={() => onNavigate('news')}
-                    className="inline-flex items-center gap-2.5 px-6 py-3 rounded-xl text-sm font-bold whitespace-nowrap transition-transform hover:scale-[1.02] active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                    onClick={() => setActiveSlide(s.id)}
+                    className="px-3 py-1.5 rounded-full text-xs font-semibold transition-all whitespace-nowrap"
                     style={{
-                      backgroundColor: theme.accent,
-                      color: theme.isLight ? '#ffffff' : '#080a0c',
+                      backgroundColor: selected ? 'rgba(241,243,244,0.22)' : 'rgba(255,255,255,0.06)',
+                      color: selected ? '#F1F3F4' : '#9AA0A6',
                     }}
                   >
-                    <Newspaper className="w-4 h-4" />
-                    Ler Notícias na TV
+                    {s.label}
                   </button>
-                  {headlines.length > 1 && (
-                    <button
-                      type="button"
-                      onClick={() => setNewsIdx((n) => (n + 1) % headlines.length)}
-                      className="inline-flex items-center gap-2 px-4 py-3 rounded-xl text-sm font-semibold text-white bg-white/14 hover:bg-white/24 backdrop-blur-md transition-colors whitespace-nowrap"
-                    >
-                      Próxima manchete
-                    </button>
-                  )}
-                </>
-              )}
-
-              {activeSlide === 2 && (
-                <>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      highlightedMatch ? onOpenMatch(highlightedMatch) : onNavigate('sports')
-                    }
-                    className="inline-flex items-center gap-2.5 px-6 py-3 rounded-xl text-sm font-bold whitespace-nowrap transition-transform hover:scale-[1.02] active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
-                    style={{
-                      backgroundColor: theme.accent,
-                      color: theme.isLight ? '#ffffff' : '#080a0c',
-                    }}
-                  >
-                    <Trophy className="w-4 h-4" />
-                    Estatísticas & Placar
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setShowTeamPicker((v) => !v)}
-                    className="inline-flex items-center gap-2 px-4 py-3 rounded-xl text-sm font-semibold text-white bg-white/14 hover:bg-white/24 backdrop-blur-md transition-colors whitespace-nowrap"
-                  >
-                    <Star className="w-4 h-4" style={{ color: theme.accent }} />
-                    {showTeamPicker ? 'Fechar lista' : `Trocar time (${favoriteTeam})`}
-                  </button>
-                </>
-              )}
-
-              {activeSlide === 3 && (
-                <button
-                  type="button"
-                  onClick={() => onNavigate('iptv-live')}
-                  className="inline-flex items-center gap-2.5 px-6 py-3 rounded-xl text-sm font-bold whitespace-nowrap transition-transform hover:scale-[1.02] active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
-                  style={{
-                    backgroundColor: theme.accent,
-                    color: theme.isLight ? '#ffffff' : '#080a0c',
-                  }}
-                >
-                  <Tv className="w-4 h-4" />
-                  Assistir TV ao Vivo
-                </button>
-              )}
-
-              {activeSlide !== 3 && (
-                <button
-                  type="button"
-                  onClick={() => onNavigate('iptv-live')}
-                  className="inline-flex items-center gap-2 px-5 py-3 rounded-xl text-sm font-semibold text-white bg-white/14 hover:bg-white/24 backdrop-blur-md transition-colors whitespace-nowrap"
-                >
-                  <Tv className="w-4 h-4" style={{ color: theme.accent }} />
-                  TV ao Vivo
-                </button>
-              )}
-
-              <button
-                type="button"
-                onClick={onOpenDefaultSetup}
-                className="inline-flex items-center gap-2 px-4 py-3 rounded-xl text-sm font-semibold text-white bg-white/10 hover:bg-white/20 backdrop-blur-md transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
-              >
-                <Home className="w-4 h-4" style={launcherModeActive ? { color: theme.accent } : undefined} />
-                {launcherModeActive ? 'Launcher Padrão Ativo' : 'Definir Launcher Padrão'}
-              </button>
+                );
+              })}
             </div>
           </div>
-
-          {/* Live Now Playing Mini-Card inside Hero when audio/radio is active */}
-          {(activeTrack || activeRadio) && (
-            <div
-              className="rounded-2xl p-4 flex items-center gap-4 backdrop-blur-md max-w-sm shrink-0"
-              style={{
-                backgroundColor: 'rgba(12, 14, 18, 0.76)',
-                border: '1px solid rgba(255, 255, 255, 0.14)',
-              }}
-            >
-              <VinylArt
-                theme={theme}
-                size={54}
-                spinning={isAudioPlaying}
-                coverUrl={activeRadio?.favicon || activeTrack?.coverUrl}
-                label={nowTitle}
-              />
-              <div className="min-w-0 flex-1">
-                <div className="text-[11px] font-semibold" style={{ color: theme.accent }}>
-                  {isAudioPlaying ? 'Tocando agora' : 'Pausado'}
-                </div>
-                <div className="text-sm font-bold text-white truncate">{nowTitle}</div>
-                <div className="text-xs text-zinc-300 truncate">{nowSub}</div>
-              </div>
-              <button
-                type="button"
-                onClick={onToggleAudioPlay}
-                className="w-10 h-10 rounded-full flex items-center justify-center shrink-0"
-                style={{
-                  backgroundColor: theme.accent,
-                  color: theme.isLight ? '#ffffff' : '#080a0c',
-                }}
-                aria-label={isAudioPlaying ? 'Pausar' : 'Continuar'}
-              >
-                {isAudioPlaying ? (
-                  <Pause className="w-4 h-4 fill-current" />
-                ) : (
-                  <Play className="w-4 h-4 fill-current ml-0.5" />
-                )}
-              </button>
-            </div>
-          )}
         </div>
       </section>
 
-      {/* 1.5 CONTINUE WATCHING & RECENTS RAIL */}
-      {recentHistory.length > 0 && (
-        <section className="space-y-3.5">
+      {/* GOOGLE TV HORIZONTAL CONTENT SHELVES */}
+      <div className="space-y-10 pt-2">
+        {/* SHELF 1: SEUS APPS (Signature Google TV Circular/Squircle Row) */}
+        <section className="space-y-4">
           <div className="flex items-center justify-between gap-4">
-            <h2 className="text-lg font-bold tracking-tight flex items-center gap-2">
-              <History className="w-5 h-5" style={{ color: theme.accent }} />
-              Continuar Assistindo & Recentes
+            <h2 className="text-base sm:text-lg font-bold tracking-tight" style={{ color: theme.text }}>
+              Seus apps
             </h2>
             <button
               type="button"
-              onClick={onClearRecent}
-              className="text-xs font-semibold hover:underline whitespace-nowrap"
+              onClick={() => onNavigate('apps')}
+              className="inline-flex items-center gap-1 text-xs font-semibold hover:opacity-85 transition-opacity whitespace-nowrap"
               style={{ color: theme.muted }}
             >
-              Limpar histórico
+              Ver todos
+              <ChevronRight className="w-4 h-4" />
             </button>
           </div>
-          <div className="flex items-stretch gap-3.5 overflow-x-auto pb-2">
-            {recentHistory.map((item) => {
-              const kindLabel =
-                item.kind === 'iptv'
-                  ? 'TV ao Vivo'
-                  : item.kind === 'radio'
-                  ? 'Rádio'
-                  : item.kind === 'video'
-                  ? 'Vídeo'
-                  : 'Música';
-              const KindIcon =
-                item.kind === 'iptv'
-                  ? Tv
-                  : item.kind === 'radio'
-                  ? Radio
-                  : item.kind === 'video'
-                  ? Film
-                  : Music2;
-              return (
+
+          <div className="flex items-center gap-5 overflow-x-auto no-scrollbar py-2 px-1 -mx-1">
+            {pinnedApps.map((app) => (
+              <button
+                key={app.id}
+                type="button"
+                onClick={() => onLaunchTvApp(app)}
+                className="group shrink-0 flex flex-col items-center gap-2.5 w-24 sm:w-28 focus-visible:outline-none"
+              >
+                <div
+                  className="gtv-app-tile w-20 h-20 sm:w-24 sm:h-24 rounded-full flex items-center justify-center text-white font-extrabold text-xl tracking-tight shadow-lg"
+                  style={{
+                    background: `radial-gradient(circle at 30% 25%, ${app.accentHex}, #111419 120%)`,
+                  }}
+                >
+                  {app.name.slice(0, 2).toUpperCase()}
+                </div>
+                <span
+                  className="text-xs font-medium truncate max-w-full group-hover:text-white transition-colors"
+                  style={{ color: theme.muted }}
+                >
+                  {app.name}
+                </span>
+              </button>
+            ))}
+
+            <button
+              type="button"
+              onClick={() => onNavigate('apps')}
+              className="group shrink-0 flex flex-col items-center gap-2.5 w-24 sm:w-28 focus-visible:outline-none"
+            >
+              <div
+                className="gtv-app-tile w-20 h-20 sm:w-24 sm:h-24 rounded-full flex items-center justify-center"
+                style={{
+                  backgroundColor: theme.elevated,
+                  color: theme.text,
+                }}
+              >
+                <AppWindow className="w-7 h-7" />
+              </div>
+              <span className="text-xs font-medium" style={{ color: theme.muted }}>
+                Todos os apps
+              </span>
+            </button>
+          </div>
+        </section>
+
+        {/* SHELF 2: CONTINUAR ASSISTINDO (16:9 Widescreen Google TV Resume Cards) */}
+        {recentHistory.length > 0 && (
+          <section className="space-y-4">
+            <div className="flex items-center justify-between gap-4">
+              <div className="flex items-center gap-2.5">
+                <History className="w-4 h-4" style={{ color: theme.muted }} />
+                <h2 className="text-base sm:text-lg font-bold tracking-tight" style={{ color: theme.text }}>
+                  Continuar assistindo
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={onClearRecent}
+                className="text-xs font-semibold hover:opacity-80 transition-opacity whitespace-nowrap"
+                style={{ color: theme.muted }}
+              >
+                Limpar histórico
+              </button>
+            </div>
+
+            <div className="flex items-stretch gap-5 overflow-x-auto no-scrollbar py-2 px-1 -mx-1">
+              {recentHistory.slice(0, 8).map((item) => (
                 <button
                   key={`${item.kind}-${item.id}`}
                   type="button"
                   onClick={() => onResumeRecent(item)}
-                  className="w-60 shrink-0 rounded-2xl p-4 text-left flex items-center gap-3.5 transition-all duration-200 hover:scale-[1.03] focus-visible:scale-[1.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
-                  style={{
-                    backgroundColor: theme.panel,
-                    border: `1px solid ${themeHairline(theme)}`,
-                  }}
+                  className="gtv-card group shrink-0 w-64 sm:w-72 rounded-2xl overflow-hidden text-left flex flex-col"
+                  style={{ backgroundColor: theme.panel }}
                 >
-                  <div
-                    className="w-11 h-11 rounded-xl shrink-0 overflow-hidden flex items-center justify-center"
-                    style={{ backgroundColor: rgbToRgba(theme.accent, 0.14) }}
-                  >
+                  <div className="relative aspect-video w-full bg-[#181C24] flex items-center justify-center overflow-hidden">
                     {item.artworkUrl ? (
                       <img
                         src={item.artworkUrl}
                         alt={item.title}
                         referrerPolicy="no-referrer"
-                        className="w-full h-full object-contain p-1"
+                        className="w-20 h-20 object-contain"
+                      />
+                    ) : item.kind === 'radio' ? (
+                      <Radio className="w-8 h-8" style={{ color: theme.accent }} />
+                    ) : item.kind === 'music' ? (
+                      <Music2 className="w-8 h-8" style={{ color: theme.accent }} />
+                    ) : (
+                      <Tv className="w-8 h-8" style={{ color: theme.accent }} />
+                    )}
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-transparent" />
+                    <div className="absolute bottom-3 right-3 w-9 h-9 rounded-full bg-[#F1F3F4] text-[#0E1014] flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity shadow-md">
+                      <Play className="w-4 h-4 fill-current ml-0.5" />
+                    </div>
+                    <div className="absolute bottom-0 inset-x-0 h-1 bg-white/15">
+                      <div className="h-full w-2/5 bg-[#F1F3F4]" />
+                    </div>
+                  </div>
+                  <div className="px-4 py-3">
+                    <div className="text-sm font-semibold truncate" style={{ color: theme.text }}>
+                      {item.title}
+                    </div>
+                    <div className="text-xs truncate mt-0.5" style={{ color: theme.muted }}>
+                      {item.subtitle}
+                    </div>
+                  </div>
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {/* SHELF 3: AO VIVO AGORA (Live IPTV Channels with EPG Progress) */}
+        <section className="space-y-4">
+          <div className="flex items-center justify-between gap-4">
+            <h2 className="text-base sm:text-lg font-bold tracking-tight" style={{ color: theme.text }}>
+              Ao vivo agora na TV
+            </h2>
+            <button
+              type="button"
+              onClick={() => onNavigate('iptv-live')}
+              className="inline-flex items-center gap-1 text-xs font-semibold hover:opacity-85 transition-opacity whitespace-nowrap"
+              style={{ color: theme.muted }}
+            >
+              Guia completo
+              <ChevronRight className="w-4 h-4" />
+            </button>
+          </div>
+
+          {featuredChannels.length > 0 ? (
+            <div className="flex items-stretch gap-5 overflow-x-auto no-scrollbar py-2 px-1 -mx-1">
+              {featuredChannels.map((ch, idx) => (
+                <button
+                  key={`${ch.id || ch.name}-${idx}`}
+                  type="button"
+                  onClick={() => onPlayChannel(ch)}
+                  className="gtv-card group shrink-0 w-64 sm:w-72 rounded-2xl overflow-hidden text-left flex flex-col"
+                  style={{ backgroundColor: theme.panel }}
+                >
+                  <div className="relative aspect-video w-full bg-gradient-to-br from-[#1C212B] to-[#101319] flex items-center justify-center overflow-hidden p-6">
+                    {ch.logo ? (
+                      <img
+                        src={ch.logo}
+                        alt={ch.name}
+                        referrerPolicy="no-referrer"
+                        className="max-h-16 max-w-[72%] object-contain"
                       />
                     ) : (
-                      <KindIcon className="w-5 h-5" style={{ color: theme.accent }} />
+                      <Tv className="w-9 h-9" style={{ color: theme.accent }} />
+                    )}
+                    <div className="absolute top-3 left-3 flex items-center gap-1.5 text-[11px] font-bold text-[#F1F3F4]">
+                      <span className="w-1.5 h-1.5 rounded-full bg-red-500" aria-hidden="true" />
+                      Ao vivo
+                    </div>
+                    {ch.epgNow && (
+                      <div className="absolute bottom-0 inset-x-0 h-1 bg-white/15">
+                        <div
+                          className="h-full bg-[#F1F3F4]"
+                          style={{ width: `${Math.max(8, Math.min(100, ch.epgNow.progressPct || 35))}%` }}
+                        />
+                      </div>
                     )}
                   </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="text-[11px] font-bold" style={{ color: theme.accent }}>
-                      {kindLabel}
+                  <div className="px-4 py-3">
+                    <div className="text-sm font-semibold truncate" style={{ color: theme.text }}>
+                      {ch.name}
                     </div>
-                    <div className="text-sm font-bold truncate">{item.title}</div>
-                    <div className="text-xs truncate" style={{ color: theme.muted }}>
-                      {item.subtitle || 'Retomar agora'}
+                    <div className="text-xs truncate mt-0.5" style={{ color: theme.muted }}>
+                      {ch.epgNow?.title || ch.group || 'Canal ao vivo'}
                     </div>
+                  </div>
+                </button>
+              ))}
+            </div>
+          ) : (
+            <div
+              className="rounded-2xl px-6 py-5 flex items-center justify-between gap-4"
+              style={{ backgroundColor: theme.panel }}
+            >
+              <span className="text-sm" style={{ color: theme.muted }}>
+                Carregando grade de canais ao vivo...
+              </span>
+              <button
+                type="button"
+                onClick={() => onNavigate('iptv-live')}
+                className="px-4 py-2 rounded-full text-xs font-semibold bg-[#F1F3F4] text-[#0E1014]"
+              >
+                Abrir canais
+              </button>
+            </div>
+          )}
+        </section>
+
+        {/* SHELF 4: ESPORTES & PLACAR DA BOLA */}
+        {featuredMatches.length > 0 && (
+          <section className="space-y-4">
+            <div className="flex items-center justify-between gap-4">
+              <h2 className="text-base sm:text-lg font-bold tracking-tight" style={{ color: theme.text }}>
+                Placar da Bola · Jogos em destaque
+              </h2>
+              <button
+                type="button"
+                onClick={() => onNavigate('sports')}
+                className="inline-flex items-center gap-1 text-xs font-semibold hover:opacity-85 transition-opacity whitespace-nowrap"
+                style={{ color: theme.muted }}
+              >
+                Todos os campeonatos
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="flex items-stretch gap-5 overflow-x-auto no-scrollbar py-2 px-1 -mx-1">
+              {featuredMatches.map((m) => {
+                const isLive = m.state === 'in';
+                return (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => onOpenMatch(m)}
+                    className="gtv-card shrink-0 w-72 rounded-2xl p-5 text-left flex flex-col justify-between gap-4"
+                    style={{
+                      backgroundColor: theme.panel,
+                      border: `1px solid ${themeHairline(theme)}`,
+                    }}
+                  >
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="truncate font-medium" style={{ color: theme.muted }}>
+                        {m.league}
+                      </span>
+                      <span
+                        className="font-bold whitespace-nowrap tabular-nums"
+                        style={{ color: isLive ? '#ef4444' : theme.muted }}
+                      >
+                        {m.status}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="text-sm font-bold truncate flex-1" style={{ color: theme.text }}>
+                        {m.home}
+                      </span>
+                      <span
+                        className="text-lg font-extrabold tabular-nums shrink-0 px-2"
+                        style={{ color: theme.accent }}
+                      >
+                        {m.score}
+                      </span>
+                      <span className="text-sm font-bold truncate flex-1 text-right" style={{ color: theme.text }}>
+                        {m.away}
+                      </span>
+                    </div>
+
+                    <div className="text-[11px] font-medium" style={{ color: theme.muted }}>
+                      Ver estatísticas e escalações
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        )}
+
+        {/* SHELF 5: EXPLORAR NO KPLAYER (Google TV Editorial Artwork Cards) */}
+        <section className="space-y-4">
+          <h2 className="text-base sm:text-lg font-bold tracking-tight" style={{ color: theme.text }}>
+            Explorar no KPlayer
+          </h2>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+            {exploreCards.map((card) => {
+              const Icon = card.icon;
+              return (
+                <button
+                  key={card.target}
+                  type="button"
+                  onClick={() => onNavigate(card.target)}
+                  className="gtv-card relative aspect-[16/9] rounded-2xl overflow-hidden text-left p-6 flex flex-col justify-end"
+                  style={{ backgroundColor: theme.panel }}
+                >
+                  {card.artwork ? (
+                    <>
+                      <img
+                        src={card.artwork}
+                        alt={card.title}
+                        className="absolute inset-0 w-full h-full object-cover"
+                      />
+                      <div className="absolute inset-0 bg-gradient-to-t from-[#0B0D11]/95 via-[#0B0D11]/45 to-transparent" />
+                    </>
+                  ) : (
+                    <div
+                      className="absolute inset-0"
+                      style={{
+                        background: `radial-gradient(circle at 85% 20%, ${rgbToRgba(card.accent.startsWith('#') ? 'rgb(138, 180, 248)' : card.accent, 0.22)}, transparent 62%), linear-gradient(160deg, ${theme.elevated} 0%, ${theme.panel} 100%)`,
+                      }}
+                    />
+                  )}
+                  <div className="relative z-10 space-y-1">
+                    <div className="flex items-center gap-2 text-[#F1F3F4]">
+                      <Icon className="w-5 h-5 shrink-0" />
+                      <span className="text-lg font-bold tracking-tight">{card.title}</span>
+                    </div>
+                    <p className="text-xs text-[#BDC1C6] line-clamp-1">{card.subtitle}</p>
                   </div>
                 </button>
               );
             })}
           </div>
         </section>
-      )}
 
-      {/* 2. EMBEDDED LAUNCHER MODULES RAIL (Android TV 10-Foot Focus Cards) */}
-      <section className="space-y-4">
-        <div className="flex items-baseline justify-between gap-4">
-          <h2 className="text-lg font-bold tracking-tight">Central Embutida</h2>
-          <span className="text-xs" style={{ color: theme.muted }}>
-            Use as setas ou clique para abrir instantaneamente
-          </span>
-        </div>
-
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-4">
-          {builtInModules.map((mod) => {
-            const Icon = mod.icon;
-            return (
-              <button
-                key={mod.target}
-                type="button"
-                onClick={() => onNavigate(mod.target)}
-                className="group relative rounded-2xl p-5 text-left flex flex-col justify-between min-h-[126px] transition-all duration-200 hover:scale-[1.03] focus-visible:scale-[1.04] focus-visible:outline-none"
-                style={{
-                  backgroundColor: theme.panel,
-                  border: `1px solid ${themeHairline(theme)}`,
-                }}
-              >
-                <div className="flex items-center justify-between">
-                  <div
-                    className="w-11 h-11 rounded-xl flex items-center justify-center transition-colors"
-                    style={{ backgroundColor: rgbToRgba(theme.accent, 0.15) }}
-                  >
-                    <Icon className="w-5 h-5" style={{ color: theme.accent }} />
-                  </div>
-                </div>
-                <div className="mt-4">
-                  <div className="text-base font-bold leading-snug truncate">{mod.title}</div>
-                  <div className="text-xs mt-0.5 truncate" style={{ color: theme.muted }}>
-                    {mod.subtitle}
-                  </div>
-                </div>
-              </button>
-            );
-          })}
-        </div>
-      </section>
-
-      {/* 3. PINNED ANDROID TV APPS ROW (Customizable TV Box App Launcher) */}
-      <section className="space-y-4">
-        <div className="flex items-center justify-between gap-4">
-          <div>
-            <h2 className="text-lg font-bold tracking-tight">Seus Apps do TV Box</h2>
-          </div>
-          <button
-            type="button"
-            onClick={() => onNavigate('apps')}
-            className="text-xs font-semibold hover:underline whitespace-nowrap"
-            style={{ color: theme.accent }}
-          >
-            Gerenciar e fixar apps
-          </button>
-        </div>
-
-        <div className="flex items-stretch gap-3.5 overflow-x-auto pb-2">
-          {pinnedApps
-            .filter((a) => a.pinned)
-            .map((app) => (
-              <button
-                key={app.id}
-                type="button"
-                onClick={() => onLaunchTvApp(app)}
-                className="w-44 shrink-0 rounded-2xl p-4 text-left flex flex-col justify-between gap-4 transition-all duration-200 hover:scale-[1.04] focus-visible:scale-[1.05] focus-visible:outline-none"
-                style={{
-                  backgroundColor: theme.panel,
-                  border: `1px solid ${themeHairline(theme)}`,
-                }}
-              >
-                <div
-                  className="w-11 h-11 rounded-xl flex items-center justify-center font-extrabold text-base text-white shadow-inner"
-                  style={{ backgroundColor: app.accentHex }}
-                >
-                  {app.name.slice(0, 2).toUpperCase()}
-                </div>
-                <div className="min-w-0">
-                  <div className="text-sm font-bold truncate">{app.name}</div>
-                  <div className="text-xs truncate mt-0.5" style={{ color: theme.muted }}>
-                    {app.category}
-                  </div>
-                </div>
-              </button>
-            ))}
-
-          <button
-            type="button"
-            onClick={() => onNavigate('apps')}
-            className="w-40 shrink-0 rounded-2xl p-4 text-left flex flex-col justify-center items-center gap-2 transition-all hover:scale-[1.03]"
-            style={{
-              backgroundColor: theme.elevated,
-              border: `1px dashed ${themeHairline(theme, true)}`,
-              color: theme.muted,
-            }}
-          >
-            <AppWindow className="w-6 h-6" style={{ color: theme.accent }} />
-            <span className="text-xs font-semibold text-center">Todos os Apps</span>
-          </button>
-        </div>
-      </section>
-
-      {/* 4. LIVE ZAP SHELF — Direct IPTV Channels & Radios right on the Home Screen */}
-      {(quickChannels.length > 0 || quickRadios.length > 0) && (
-        <section className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          {/* Quick IPTV Channels */}
-          <div className="lg:col-span-7 space-y-3.5">
-            <div className="flex items-center justify-between">
-              <h2 className="text-lg font-bold tracking-tight">Zapping Rápido · IPTV</h2>
+        {/* SHELF 6: RÁDIOS AO VIVO (Compact Editorial Row) */}
+        {featuredRadios.length > 0 && (
+          <section className="space-y-4">
+            <div className="flex items-center justify-between gap-4">
+              <h2 className="text-base sm:text-lg font-bold tracking-tight" style={{ color: theme.text }}>
+                Rádios ao vivo
+              </h2>
               <button
                 type="button"
-                onClick={() => onNavigate('iptv-live')}
-                className="text-xs font-semibold hover:underline"
-                style={{ color: theme.accent }}
+                onClick={() => onNavigate('radio')}
+                className="inline-flex items-center gap-1 text-xs font-semibold hover:opacity-85 transition-opacity whitespace-nowrap"
+                style={{ color: theme.muted }}
               >
-                Ver grade completa
+                Todas as estações
+                <ChevronRight className="w-4 h-4" />
               </button>
             </div>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-              {quickChannels.slice(0, 6).map((ch, idx) => (
+
+            <div className="flex items-stretch gap-4 overflow-x-auto no-scrollbar py-2 px-1 -mx-1">
+              {featuredRadios.map((st) => (
                 <button
-                  key={`${ch.id || ch.name}-${idx}`}
+                  key={st.uuid}
                   type="button"
-                  onClick={() => onPlayChannel(ch)}
-                  className="rounded-xl p-3.5 text-left flex items-center gap-3 transition-all hover:scale-[1.02]"
-                  style={{
-                    backgroundColor: theme.panel,
-                    border: `1px solid ${themeHairline(theme)}`,
-                  }}
+                  onClick={() => onPlayRadio(st)}
+                  className="gtv-card shrink-0 w-56 rounded-2xl p-4 flex items-center gap-3.5 text-left"
+                  style={{ backgroundColor: theme.panel }}
                 >
                   <div
-                    className="w-10 h-10 rounded-lg shrink-0 overflow-hidden flex items-center justify-center"
+                    className="w-11 h-11 rounded-full shrink-0 overflow-hidden flex items-center justify-center"
                     style={{ backgroundColor: theme.elevated }}
                   >
-                    {ch.logo ? (
+                    {st.favicon ? (
                       <img
-                        src={ch.logo}
-                        alt={ch.name}
+                        src={st.favicon}
+                        alt={st.name}
                         referrerPolicy="no-referrer"
-                        className="w-full h-full object-contain p-1"
+                        className="w-full h-full object-cover"
                       />
                     ) : (
-                      <Tv className="w-4 h-4" style={{ color: theme.accent }} />
+                      <Radio className="w-5 h-5" style={{ color: theme.accent }} />
                     )}
                   </div>
                   <div className="min-w-0 flex-1">
-                    <div className="text-sm font-semibold truncate">{ch.name}</div>
+                    <div className="text-sm font-semibold truncate" style={{ color: theme.text }}>
+                      {st.name}
+                    </div>
                     <div className="text-xs truncate" style={{ color: theme.muted }}>
-                      {ch.epgNow?.title || ch.group || 'Ao vivo'}
+                      {st.country || 'Brasil'}
                     </div>
                   </div>
                 </button>
               ))}
             </div>
-          </div>
-
-          {/* Quick Live Radios */}
-          <div className="lg:col-span-5 space-y-3.5">
-            <div className="flex items-center justify-between">
-              <h2 className="text-lg font-bold tracking-tight">Rádios ao Vivo</h2>
-              <button
-                type="button"
-                onClick={() => onNavigate('radio')}
-                className="text-xs font-semibold hover:underline"
-                style={{ color: theme.accent }}
-              >
-                Abrir sintonizador
-              </button>
-            </div>
-            <div className="space-y-2.5">
-              {quickRadios.slice(0, 4).map((st) => {
-                const isThisPlaying = activeRadio?.uuid === st.uuid && isAudioPlaying;
-                return (
-                  <button
-                    key={st.uuid}
-                    type="button"
-                    onClick={() => onPlayRadio(st)}
-                    className="w-full rounded-xl px-4 py-3 text-left flex items-center justify-between gap-3 transition-all hover:scale-[1.01]"
-                    style={{
-                      backgroundColor: isThisPlaying
-                        ? rgbToRgba(theme.accent, 0.14)
-                        : theme.panel,
-                      border: isThisPlaying
-                        ? `1px solid ${theme.accent}`
-                        : `1px solid ${themeHairline(theme)}`,
-                    }}
-                  >
-                    <div className="min-w-0">
-                      <div className="text-sm font-semibold truncate">{st.name}</div>
-                      <div className="text-xs truncate" style={{ color: theme.muted }}>
-                        {st.country || 'Brasil'} · {st.codec || 'MP3'}
-                        {st.bitrate ? ` · ${st.bitrate} kbps` : ''}
-                      </div>
-                    </div>
-                    <span className="shrink-0" style={{ color: theme.accent }}>
-                      {isThisPlaying ? (
-                        <Pause className="w-4 h-4 fill-current" />
-                      ) : (
-                        <Play className="w-4 h-4 fill-current" />
-                      )}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        </section>
-      )}
-
-      {/* 5. LIVE SPORTS & BREAKING NEWS EMBEDDED ROW */}
-      <section className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* Placar da Bola Embedded Strip */}
-        <div className="lg:col-span-6 space-y-3.5">
-          <div className="flex items-center justify-between">
-            <h2 className="text-lg font-bold tracking-tight">Placar da Bola</h2>
-            <button
-              type="button"
-              onClick={() => onNavigate('sports')}
-              className="text-xs font-semibold hover:underline"
-              style={{ color: theme.accent }}
-            >
-              Ver todos os jogos
-            </button>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            {featuredMatches.length > 0 ? (
-              featuredMatches.map((m) => (
-                <button
-                  key={m.id}
-                  type="button"
-                  onClick={() => onOpenMatch(m)}
-                  className="rounded-xl p-4 text-left space-y-2.5 transition-all hover:scale-[1.02]"
-                  style={{
-                    backgroundColor: theme.panel,
-                    border: `1px solid ${themeHairline(theme)}`,
-                  }}
-                >
-                  <div className="flex items-center justify-between text-xs" style={{ color: theme.muted }}>
-                    <span className="truncate">{m.league}</span>
-                    <span
-                      className="font-semibold shrink-0 tabular-nums"
-                      style={{ color: m.state === 'in' ? theme.accent : theme.muted }}
-                    >
-                      {m.status}
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between gap-2 text-sm font-bold">
-                    <span className="truncate flex-1">{m.home}</span>
-                    <span className="tabular-nums px-2" style={{ color: theme.accent }}>
-                      {m.score}
-                    </span>
-                    <span className="truncate flex-1 text-right">{m.away}</span>
-                  </div>
-                </button>
-              ))
-            ) : (
-              <button
-                type="button"
-                onClick={() => onNavigate('sports')}
-                className="sm:col-span-2 rounded-xl p-5 text-left text-sm"
-                style={{
-                  backgroundColor: theme.panel,
-                  border: `1px solid ${themeHairline(theme)}`,
-                  color: theme.muted,
-                }}
-              >
-                Abrir Placar da Bola para acompanhar campeonatos do Brasil e da Europa.
-              </button>
-            )}
-          </div>
-        </div>
-
-        {/* Breaking News Embedded Strip */}
-        <div className="lg:col-span-6 space-y-3.5">
-          <div className="flex items-center justify-between">
-            <h2 className="text-lg font-bold tracking-tight">Manchetes na TV</h2>
-            <button
-              type="button"
-              onClick={() => onNavigate('news')}
-              className="text-xs font-semibold hover:underline"
-              style={{ color: theme.accent }}
-            >
-              Abrir jornal completo
-            </button>
-          </div>
-          <div
-            className="rounded-2xl divide-y overflow-hidden"
-            style={{
-              backgroundColor: theme.panel,
-              border: `1px solid ${themeHairline(theme)}`,
-              borderColor: themeHairline(theme),
-            }}
-          >
-            {headlines.length > 0 ? (
-              headlines.slice(0, 4).map((art) => (
-                <button
-                  key={art.id}
-                  type="button"
-                  onClick={() => onNavigate('news')}
-                  className="w-full px-4 py-3 text-left flex items-center justify-between gap-4 hover:bg-white/5 transition-colors"
-                  style={{ borderColor: themeHairline(theme) }}
-                >
-                  <div className="min-w-0">
-                    <div className="text-sm font-semibold line-clamp-1">{art.title}</div>
-                    <div className="text-xs mt-0.5 truncate" style={{ color: theme.muted }}>
-                      {art.source} · {art.categoryLabel || 'Brasil'}
-                    </div>
-                  </div>
-                </button>
-              ))
-            ) : (
-              <button
-                type="button"
-                onClick={() => onNavigate('news')}
-                className="w-full p-5 text-left text-sm"
-                style={{ color: theme.muted }}
-              >
-                Abrir leitor de notícias em português para tela grande.
-              </button>
-            )}
-          </div>
-        </div>
-      </section>
-
-      {/* 6. SYSTEM & LAUNCHER PREFERENCES FOOTER STRIP */}
-      <section
-        className="pt-6 border-t flex flex-wrap items-center justify-between gap-4 text-xs"
-        style={{ borderColor: themeHairline(theme), color: theme.muted }}
-      >
-        <div>
-          KPlayer TV Launcher v3.3.0 · Controle remoto: Setas navegam · OK abre · ESC volta ao Início · / Busca global · S Modo Ambiente
-        </div>
-        <button
-          type="button"
-          onClick={() => onNavigate('settings')}
-          className="inline-flex items-center gap-1.5 font-semibold hover:underline"
-          style={{ color: theme.text }}
-        >
-          <Settings className="w-3.5 h-3.5" style={{ color: theme.accent }} />
-          Personalizar Launcher, Temas e Controle Parental
-        </button>
-      </section>
+          </section>
+        )}
+      </div>
     </div>
   );
 };

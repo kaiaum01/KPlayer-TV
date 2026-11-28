@@ -278,9 +278,38 @@
 
 @media (prefers-reduced-motion: reduce) {
   .kp-ticker-in,
-  .kp-ticker-progress {
+  .kp-ticker-progress,
+  .gtv-card {
     animation: none;
+    transition: none;
   }
 }
+
+.gtv-card {
+  transition: transform 220ms cubic-bezier(0.2, 0, 0, 1),
+    box-shadow 220ms cubic-bezier(0.2, 0, 0, 1),
+    border-color 180ms ease,
+    background-color 180ms ease;
+}
+
+.gtv-card:hover,
+.gtv-card:focus-visible {
+  transform: scale(1.035);
+  box-shadow: 0 0 0 2.5px rgba(241, 243, 244, 0.92), 0 18px 40px rgba(0, 0, 0, 0.55);
+  outline: none;
+}
+
+.gtv-app-tile {
+  transition: transform 220ms cubic-bezier(0.2, 0, 0, 1),
+    box-shadow 220ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.gtv-app-tile:hover,
+.gtv-app-tile:focus-visible {
+  transform: scale(1.06);
+  box-shadow: 0 0 0 2.5px rgba(241, 243, 244, 0.95), 0 14px 32px rgba(0, 0, 0, 0.5);
+  outline: none;
+}
+
 
 

@@ -23,7 +23,7 @@ object NetworkRepository {
         .build()
 
     private const val UA =
-        "Mozilla/5.0 (Linux; Android 14; KPlayerTV/3.3.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
+        "Mozilla/5.0 (Linux; Android 14; KPlayerTV/3.4.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
     private const val CANAIS_BASE = "https://canais-saimo.pages.dev"
     private const val FILMES_BASE = "https://filmes-saimo.pages.dev"
     private const val RAMYS_CANAIS_URL =
@@ -466,7 +466,7 @@ object NetworkRepository {
 
     suspend fun checkAppUpdate(
         repoSlug: String,
-        currentVersion: String = "3.3.0",
+        currentVersion: String = "3.4.0",
         branch: String = "main",
     ): AppUpdateInfo? = withContext(Dispatchers.IO) {
         val cleanRepo = repoSlug.trim()
