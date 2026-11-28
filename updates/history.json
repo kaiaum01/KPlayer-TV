@@ -1,20 +1,21 @@
 {
   "latest": "3.2.0",
-  "repository": "",
+  "repository": "kaiaum01/KPlayer-TV",
   "releases": [
     {
       "version": "3.2.0",
-      "releasedAt": "2026-11-28T00:20:00Z",
+      "releasedAt": "2026-11-28T08:50:25Z",
       "platform": "Android TV Box",
-      "apkUrl": "",
-      "sha256": "",
-      "sizeBytes": 0,
+      "apkUrl": "https://github.com/kaiaum01/KPlayer-TV/releases/download/v3.2.0/KPlayer-TV-v3.2.0-AndroidTV.apk",
+      "sha256": "ec5998875e7746e9ac44eebee250f25c23dfaacaef86bc4a7c9e7abd70350bb4",
+      "sizeBytes": 17934438,
       "notes": [
-        "Suporte a Keystore fixa de Release no Gradle e GitHub Actions para Auto-Update contínuo por cima do APK instalado.",
-        "Ícones reais de apps Android instalados + favoritos fixáveis na tela inicial do Launcher.",
-        "Navegação D-Pad com escala animada no foco e atalhos físicos do controle remoto (MENU, SEARCH, CH+/CH-).",
-        "Player IPTV/Vídeo Pro: gaveta lateral de zapping, guia EPG ao vivo no OSD, proporção de tela e reconexão automática.",
-        "Trilho Continuar Assistindo & Recentes, Busca Global com pesquisa por voz, barra de status viva (Clima, Rede real e USB) e PIN parental de 4 dígitos."
+        "Assinatura Fixa de Release (Keystore) no CI/CD: Suporte opcional aos secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` e `ANDROID_KEY_PASSWORD` no",
+        "Ícones Reais de Aplicativos & Favoritos Fixáveis: Os aplicativos instalados no Android TV Box exibem seus ícones oficiais nativos e podem ser fixados ou removidos diretamente da te",
+        "Navegação D-Pad 10-Foot Fluida + Teclas Físicas do Controle: Animação suave de escala ao focar cartões no controle remoto, foco inicial no botão principal do Hero e suporte às tecl",
+        "Player de Vídeo & IPTV Pro: Gaveta lateral de Zapping Rápido sem sair da transmissão, barra superior com EPG ao vivo (Agora / A seguir) e progresso, troca instantânea de proporção ",
+        "Continuar Assistindo & Recentes: Novo trilho logo abaixo do Hero com histórico persistido dos últimos canais IPTV, rádios, vídeos e músicas reproduzidos para retomada em 1 clique.",
+        "Busca Global Unificada com Comando de Voz: Pesquise simultaneamente em IPTV, Rádios, Músicas, Vídeos e Aplicativos usando o microfone do controle remoto (`RecognizerIntent` no Andr"
       ]
     },
     {

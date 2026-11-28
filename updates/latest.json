@@ -1,15 +1,16 @@
 {
   "version": "3.2.0",
-  "releasedAt": "2026-11-28T00:20:00Z",
-  "repository": "",
+  "releasedAt": "2026-11-28T08:50:25Z",
+  "repository": "kaiaum01/KPlayer-TV",
   "branch": "main",
-  "releasePageUrl": "",
+  "releasePageUrl": "https://github.com/kaiaum01/KPlayer-TV/releases/tag/v3.2.0",
   "notes": [
-    "Assinatura fixa de Release Keystore configurada no Gradle e GitHub Actions para atualizações OTA sem erro de conflito de pacote.",
-    "Ícones reais dos aplicativos instalados no Android TV Box com fixação de favoritos na tela inicial e na grade de Apps.",
-    "Navegação D-Pad 10-Foot refinada com animação de escala no foco, foco inicial no botão principal e suporte às teclas físicas MENU, SEARCH e CH+/CH-.",
-    "Player de Vídeo & IPTV Pro com gaveta lateral de Zapping sem sair do vídeo, barra de EPG ao vivo (Agora/A seguir), troca de proporção de tela e reconexão automática.",
-    "Trilho Continuar Assistindo & Recentes salvo localmente, Busca Global unificada com comando de voz, Barra de Status viva (Clima, Rede Wi-Fi/Cabo e Pen Drive USB) e bloqueio por PIN parental de 4 dígitos."
+    "Assinatura Fixa de Release (Keystore) no CI/CD: Suporte opcional aos secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` e `ANDROID_KEY_PASSWORD` no",
+    "Ícones Reais de Aplicativos & Favoritos Fixáveis: Os aplicativos instalados no Android TV Box exibem seus ícones oficiais nativos e podem ser fixados ou removidos diretamente da te",
+    "Navegação D-Pad 10-Foot Fluida + Teclas Físicas do Controle: Animação suave de escala ao focar cartões no controle remoto, foco inicial no botão principal do Hero e suporte às tecl",
+    "Player de Vídeo & IPTV Pro: Gaveta lateral de Zapping Rápido sem sair da transmissão, barra superior com EPG ao vivo (Agora / A seguir) e progresso, troca instantânea de proporção ",
+    "Continuar Assistindo & Recentes: Novo trilho logo abaixo do Hero com histórico persistido dos últimos canais IPTV, rádios, vídeos e músicas reproduzidos para retomada em 1 clique.",
+    "Busca Global Unificada com Comando de Voz: Pesquise simultaneamente em IPTV, Rádios, Músicas, Vídeos e Aplicativos usando o microfone do controle remoto (`RecognizerIntent` no Andr"
   ],
   "preserveUserPaths": [
     "iptv_usuario/",
@@ -22,10 +23,10 @@
   "android": {
     "filename": "KPlayer-TV-v3.2.0-AndroidTV.apk",
     "path": "releases/KPlayer-TV-v3.2.0-AndroidTV.apk",
-    "url": "",
-    "releaseUrl": "",
-    "sha256Url": "",
-    "sha256": "",
-    "sizeBytes": 0
+    "url": "https://github.com/kaiaum01/KPlayer-TV/releases/download/v3.2.0/KPlayer-TV-v3.2.0-AndroidTV.apk",
+    "releaseUrl": "https://github.com/kaiaum01/KPlayer-TV/releases/download/v3.2.0/KPlayer-TV-v3.2.0-AndroidTV.apk",
+    "sha256Url": "https://github.com/kaiaum01/KPlayer-TV/releases/download/v3.2.0/KPlayer-TV-v3.2.0-AndroidTV.apk.sha256",
+    "sha256": "ec5998875e7746e9ac44eebee250f25c23dfaacaef86bc4a7c9e7abd70350bb4",
+    "sizeBytes": 17934438
   }
 }
