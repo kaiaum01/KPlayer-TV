@@ -119,6 +119,8 @@ data class MatchStatRow(
     val label: String,
     val home: String,
     val away: String,
+    val homeNum: Double = 0.0,
+    val awayNum: Double = 0.0,
 )
 
 data class MatchEventRow(
@@ -130,6 +132,9 @@ data class MatchEventRow(
 
 data class MatchDetail(
     val venue: String = "",
+    val referee: String = "",
+    val homeFormation: String = "",
+    val awayFormation: String = "",
     val stats: List<MatchStatRow> = emptyList(),
     val events: List<MatchEventRow> = emptyList(),
     val homeLineup: List<String> = emptyList(),
@@ -147,11 +152,28 @@ data class ReleaseHistoryItem(
     val notes: List<String> = emptyList(),
 )
 
+data class WeatherDayForecast(
+    val dayLabel: String,
+    val tempMaxC: Int,
+    val tempMinC: Int,
+    val condition: String,
+    val precipProb: Int = 0,
+)
+
 data class WeatherSummary(
     val city: String,
     val tempC: Int,
     val condition: String,
     val isDay: Boolean = true,
+    val daily: List<WeatherDayForecast> = emptyList(),
+)
+
+data class NewsHeadline(
+    val id: String,
+    val title: String,
+    val source: String,
+    val summary: String = "",
+    val publishedAt: String = "",
 )
 
 data class RecentMediaItem(
@@ -183,7 +205,7 @@ data class AppUpdateInfo(
 val KPLAYER_TERMS_PAGES = listOf(
     TermsPage(
         title = "1. Sobre o KPlayer TV (Android TV Box)",
-        body = "O KPlayer TV v3.2.0 é um lançador e central de mídia independente desenvolvido para Android TV Box e TVs com controle remoto D-Pad. Reproduz arquivos locais e USB de áudio e vídeo com letras sincronizadas (.LRC), equalizador, busca por voz, apps fixados com ícones reais e auto-update via GitHub Releases.",
+        body = "O KPlayer TV v3.3.0 é um lançador e central de mídia independente desenvolvido para Android TV Box e TVs com controle remoto D-Pad. Traz destaque rotativo com clima e previsão da semana, notícias em tempo real, placar do seu time favorito, estatísticas completas das partidas, busca por voz, apps fixados com ícones reais e auto-update via GitHub Releases.",
     ),
     TermsPage(
         title = "2. Fontes Abertas e Agregadores (IPTV e Rádio)",
@@ -195,6 +217,6 @@ val KPLAYER_TERMS_PAGES = listOf(
     ),
     TermsPage(
         title = "4. Licenças e Privacidade",
-        body = "Código original distribuído sob GPL-2.0-or-later. O aplicativo não exige conta, não coleta telemetria comercial e não exibe anúncios. Rádio Online, IPTV, Placar da Bola, Clima e Auto-Update requerem conexão com a internet.",
+        body = "Código original distribuído sob GPL-2.0-or-later. O aplicativo não exige conta, não coleta telemetria comercial e não exibe anúncios. Rádio Online, IPTV, Placar da Bola, Notícias, Clima e Auto-Update requerem conexão com a internet.",
     ),
 )

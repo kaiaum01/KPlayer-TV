@@ -666,7 +666,7 @@ export const TvSettingsView: React.FC<{
               <div>
                 <h3 className="text-lg font-bold">Auto-Update do KPlayer TV (Android TV Box)</h3>
                 <p className="text-sm mt-1" style={{ color: theme.muted }}>
-                  Versão instalada: <strong className="tabular-nums">v{updateStatus?.currentVersion || '3.2.0'}</strong>
+                  Versão instalada: <strong className="tabular-nums">v{updateStatus?.currentVersion || '3.3.0'}</strong>
                   {' · '}Canal oficial GitHub Releases & Updater (<span className="font-mono">updates/latest.json</span>)
                 </p>
               </div>

@@ -29,6 +29,7 @@ interface TvIptvViewProps {
   privateListLocked?: boolean;
   onVerifyPrivatePin?: (pin: string) => boolean;
   initialSource?: IptvSourceKey;
+  initialCategoryHint?: string;
   onPlayChannel: (channel: IptvChannel, sourceLabel: string, queue?: IptvChannel[]) => void;
   notify: (msg: string) => void;
 }
@@ -46,6 +47,7 @@ export const TvIptvView: React.FC<TvIptvViewProps> = ({
   privateListLocked = false,
   onVerifyPrivatePin,
   initialSource,
+  initialCategoryHint,
   onPlayChannel,
   notify,
 }) => {
@@ -118,7 +120,15 @@ export const TvIptvView: React.FC<TvIptvViewProps> = ({
         setCategories(list);
         setUserPlaylists(Array.isArray(data.userPlaylists) ? data.userPlaylists : []);
         if (list.length > 0) {
-          setSelectedCat(list[0]);
+          const hint = initialCategoryHint?.trim().toLowerCase();
+          const hinted = hint
+            ? list.find(
+                (c) =>
+                  c.name.toLowerCase().includes(hint) ||
+                  c.id.toLowerCase().includes(hint)
+              )
+            : undefined;
+          setSelectedCat(hinted ?? list[0]);
         } else {
           setSelectedCat(null);
           setItems([]);
@@ -130,7 +140,7 @@ export const TvIptvView: React.FC<TvIptvViewProps> = ({
         setCatLoading(false);
       }
     },
-    [notify]
+    [initialCategoryHint, notify]
   );
 
   useEffect(() => {

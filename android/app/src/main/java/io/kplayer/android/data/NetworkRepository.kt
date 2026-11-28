@@ -23,7 +23,7 @@ object NetworkRepository {
         .build()
 
     private const val UA =
-        "Mozilla/5.0 (Linux; Android 14; KPlayerTV/3.2.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
+        "Mozilla/5.0 (Linux; Android 14; KPlayerTV/3.3.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
     private const val CANAIS_BASE = "https://canais-saimo.pages.dev"
     private const val FILMES_BASE = "https://filmes-saimo.pages.dev"
     private const val RAMYS_CANAIS_URL =
@@ -466,7 +466,7 @@ object NetworkRepository {
 
     suspend fun checkAppUpdate(
         repoSlug: String,
-        currentVersion: String = "3.2.0",
+        currentVersion: String = "3.3.0",
         branch: String = "main",
     ): AppUpdateInfo? = withContext(Dispatchers.IO) {
         val cleanRepo = repoSlug.trim()
@@ -869,15 +869,39 @@ object NetworkRepository {
         if (m3u.isNotEmpty()) m3u else parseSaimoCatalogo(raw)
     }
 
-    // ==================== PLACAR DA BOLA (LIVE FOOTBALL SCORES) ====================
+    // ==================== PLACAR DA BOLA (LIVE FOOTBALL SCORES & MATCH STATS) ====================
+
+    private fun parseStatNumeric(raw: String): Double {
+        val cleaned = raw.replace("%", "").replace(",", ".").trim()
+        return cleaned.toDoubleOrNull() ?: 0.0
+    }
+
+    private fun translateStatLabel(name: String, fallback: String): String = when (name.lowercase(Locale.ROOT)) {
+        "possessionpct" -> "Posse de bola"
+        "shotsontarget" -> "Chutes no gol"
+        "totalshots" -> "Finalizações"
+        "woncorners" -> "Escanteios"
+        "foulscommitted" -> "Faltas"
+        "yellowcards" -> "Cartões amarelos"
+        "redcards" -> "Cartões vermelhos"
+        "offsides" -> "Impedimentos"
+        "saves" -> "Defesas do goleiro"
+        "accuratepasses" -> "Passes certos"
+        "passpct" -> "Precisão de passe"
+        else -> fallback.ifBlank { name }
+    }
 
     suspend fun fetchFootballMatches(): List<FootballMatch> = withContext(Dispatchers.IO) {
         val leagues = listOf(
             Triple("bra.1", "Brasileirão Série A", "br"),
+            Triple("bra.2", "Brasileirão Série B", "br"),
+            Triple("bra.copa_do_brazil", "Copa do Brasil", "br"),
             Triple("conmebol.libertadores", "Libertadores", "br"),
+            Triple("conmebol.sudamericana", "Sul-Americana", "br"),
             Triple("uefa.champions", "Champions League", "eu"),
             Triple("eng.1", "Premier League", "eu"),
             Triple("esp.1", "La Liga", "eu"),
+            Triple("ita.1", "Serie A Itália", "eu"),
         )
         val out = mutableListOf<FootballMatch>()
         for ((slug, leagueName, region) in leagues) {
@@ -928,7 +952,203 @@ object NetworkRepository {
         }
     }
 
-    // ==================== LOCAL WEATHER SUMMARY FOR TOP BAR ====================
+    suspend fun fetchFootballMatchDetail(match: FootballMatch): MatchDetail? = withContext(Dispatchers.IO) {
+        val slug = match.id.substringBefore(':', "").trim()
+        val eventId = match.id.substringAfter(':', "").trim()
+        if (slug.isBlank() || eventId.isBlank()) return@withContext null
+
+        val raw = fetchText("https://site.api.espn.com/apis/site/v2/sports/soccer/$slug/summary?event=$eventId")
+            ?: return@withContext null
+        val root = runCatching { JSONObject(raw) }.getOrNull() ?: return@withContext null
+
+        val gameInfo = root.optJSONObject("gameInfo")
+        val venue = gameInfo?.optJSONObject("venue")?.optString("fullName").orEmpty()
+        val officials = gameInfo?.optJSONArray("officials")
+        val referee = officials?.optJSONObject(0)?.optString("fullName").orEmpty()
+
+        val headerComp = root.optJSONObject("header")
+            ?.optJSONArray("competitions")
+            ?.optJSONObject(0)
+        val headerCompetitors = headerComp?.optJSONArray("competitors")
+        val homeTeamId = (0 until (headerCompetitors?.length() ?: 0))
+            .mapNotNull { headerCompetitors?.optJSONObject(it) }
+            .firstOrNull { it.optString("homeAway") == "home" }
+            ?.optString("id")
+            .orEmpty()
+
+        // 1. Boxscore Team Statistics
+        val statsOut = mutableListOf<MatchStatRow>()
+        val boxTeams = root.optJSONObject("boxscore")?.optJSONArray("teams")
+        if (boxTeams != null && boxTeams.length() >= 2) {
+            val t0 = boxTeams.optJSONObject(0)
+            val t1 = boxTeams.optJSONObject(1)
+            val t0IsHome = t0?.optString("homeAway") == "home" ||
+                (homeTeamId.isNotBlank() && t0?.optJSONObject("team")?.optString("id") == homeTeamId)
+            val homeBox = if (t0IsHome) t0 else t1
+            val awayBox = if (t0IsHome) t1 else t0
+
+            val homeStatsArr = homeBox?.optJSONArray("statistics")
+            val awayStatsArr = awayBox?.optJSONArray("statistics")
+            val awayMap = mutableMapOf<String, String>()
+            if (awayStatsArr != null) {
+                for (i in 0 until awayStatsArr.length()) {
+                    val item = awayStatsArr.optJSONObject(i) ?: continue
+                    val key = item.optString("name").ifBlank { item.optString("label") }
+                    awayMap[key] = item.optString("displayValue", "0")
+                }
+            }
+            val preferredKeys = setOf(
+                "possessionPct", "totalShots", "shotsOnTarget", "wonCorners",
+                "foulsCommitted", "yellowCards", "redCards", "offsides", "saves", "passPct",
+            )
+            val preferredRows = mutableListOf<MatchStatRow>()
+            val otherRows = mutableListOf<MatchStatRow>()
+            if (homeStatsArr != null) {
+                for (i in 0 until homeStatsArr.length()) {
+                    val item = homeStatsArr.optJSONObject(i) ?: continue
+                    val key = item.optString("name").ifBlank { item.optString("label") }
+                    val hVal = item.optString("displayValue", "0")
+                    val aVal = awayMap[key] ?: "0"
+                    val label = translateStatLabel(key, item.optString("label"))
+                    val row = MatchStatRow(
+                        label = label,
+                        home = if (key == "possessionPct" && !hVal.endsWith("%")) "$hVal%" else hVal,
+                        away = if (key == "possessionPct" && !aVal.endsWith("%")) "$aVal%" else aVal,
+                        homeNum = parseStatNumeric(hVal),
+                        awayNum = parseStatNumeric(aVal),
+                    )
+                    if (preferredKeys.contains(key)) preferredRows.add(row) else otherRows.add(row)
+                }
+            }
+            statsOut.addAll((preferredRows + otherRows).take(12))
+        }
+
+        // 2. Key Match Events (Goals, Cards, Substitutions)
+        val eventsOut = mutableListOf<MatchEventRow>()
+        val keyEvents = root.optJSONArray("keyEvents")
+        if (keyEvents != null) {
+            for (i in 0 until keyEvents.length()) {
+                val ev = keyEvents.optJSONObject(i) ?: continue
+                val clock = ev.optJSONObject("clock")?.optString("displayValue").orEmpty().ifBlank { "--'" }
+                val typeText = ev.optJSONObject("type")?.optString("text").orEmpty()
+                val text = ev.optString("text").ifBlank { typeText }
+                val teamName = ev.optJSONObject("team")?.optString("displayName").orEmpty()
+                val participants = ev.optJSONArray("participants")
+                val player = participants?.optJSONObject(0)
+                    ?.optJSONObject("athlete")
+                    ?.optString("displayName")
+                    .orEmpty()
+                if (text.isNotBlank()) {
+                    eventsOut.add(
+                        MatchEventRow(
+                            minute = clock,
+                            team = teamName,
+                            player = player,
+                            detail = text,
+                        ),
+                    )
+                }
+            }
+        }
+
+        // 3. Starting Lineups & Formations
+        var homeFormation = ""
+        var awayFormation = ""
+        val homeLineup = mutableListOf<String>()
+        val awayLineup = mutableListOf<String>()
+        val rosters = root.optJSONArray("rosters")
+        if (rosters != null) {
+            for (i in 0 until rosters.length()) {
+                val r = rosters.optJSONObject(i) ?: continue
+                val isHome = r.optString("homeAway") == "home" ||
+                    (homeTeamId.isNotBlank() && r.optJSONObject("team")?.optString("id") == homeTeamId) ||
+                    (homeTeamId.isBlank() && i == 0)
+                val formation = r.optString("formation").trim()
+                if (isHome && formation.isNotBlank()) homeFormation = formation
+                if (!isHome && formation.isNotBlank()) awayFormation = formation
+                val rosterArr = r.optJSONArray("roster") ?: continue
+                val targetList = if (isHome) homeLineup else awayLineup
+                for (j in 0 until rosterArr.length()) {
+                    val p = rosterArr.optJSONObject(j) ?: continue
+                    if (!p.optBoolean("starter", true)) continue
+                    val jersey = p.optString("jersey").trim()
+                    val athlete = p.optJSONObject("athlete")?.optString("displayName").orEmpty().trim()
+                    val pos = p.optJSONObject("position")?.optString("abbreviation").orEmpty().trim()
+                    if (athlete.isNotBlank()) {
+                        val prefix = if (jersey.isNotBlank()) "#$jersey " else ""
+                        val suffix = if (pos.isNotBlank()) " ($pos)" else ""
+                        targetList.add("$prefix$athlete$suffix")
+                    }
+                }
+            }
+        }
+
+        MatchDetail(
+            venue = venue,
+            referee = referee,
+            homeFormation = homeFormation,
+            awayFormation = awayFormation,
+            stats = statsOut,
+            events = eventsOut.take(30),
+            homeLineup = homeLineup.take(15),
+            awayLineup = awayLineup.take(15),
+        )
+    }
+
+    // ==================== NEWS HEADLINES FOR HERO CAROUSEL (RSS BRASIL) ====================
+
+    private fun cleanRssText(raw: String): String {
+        val noCdata = raw
+            .replace("<![CDATA[", "")
+            .replace("]]>", "")
+        val noTags = noCdata.replace(Regex("<[^>]+>"), " ")
+        return decodeXmlEntities(noTags)
+            .replace(Regex("\\s{2,}"), " ")
+            .trim()
+    }
+
+    suspend fun fetchNewsHeadlines(): List<NewsHeadline> = withContext(Dispatchers.IO) {
+        val feeds = listOf(
+            "G1 Brasil" to "https://g1.globo.com/rss/g1/",
+            "ge Esportes" to "https://ge.globo.com/rss/ge/",
+            "BBC Brasil" to "https://feeds.bbci.co.uk/portuguese/rss.xml",
+        )
+        val itemRegex = Regex("<item>([\\s\\S]*?)</item>", RegexOption.IGNORE_CASE)
+        val titleRegex = Regex("<title[^>]*>([\\s\\S]*?)</title>", RegexOption.IGNORE_CASE)
+        val descRegex = Regex("<description[^>]*>([\\s\\S]*?)</description>", RegexOption.IGNORE_CASE)
+        val dateRegex = Regex("<pubDate[^>]*>([\\s\\S]*?)</pubDate>", RegexOption.IGNORE_CASE)
+
+        val out = mutableListOf<NewsHeadline>()
+        val seen = mutableSetOf<String>()
+        for ((source, url) in feeds) {
+            val xml = fetchText(url) ?: continue
+            var count = 0
+            itemRegex.findAll(xml).forEach { m ->
+                if (count >= 5) return@forEach
+                val body = m.groupValues[1]
+                val title = titleRegex.find(body)?.groupValues?.get(1)?.let(::cleanRssText).orEmpty()
+                if (title.length < 12) return@forEach
+                val key = title.lowercase(Locale.ROOT)
+                if (!seen.add(key)) return@forEach
+                val desc = descRegex.find(body)?.groupValues?.get(1)?.let(::cleanRssText).orEmpty().take(180)
+                val pub = dateRegex.find(body)?.groupValues?.get(1)?.let(::cleanRssText).orEmpty()
+                out.add(
+                    NewsHeadline(
+                        id = "news-${out.size}-${title.hashCode()}",
+                        title = title,
+                        source = source,
+                        summary = desc,
+                        publishedAt = pub,
+                    ),
+                )
+                count++
+            }
+            if (out.size >= 10) break
+        }
+        out
+    }
+
+    // ==================== LOCAL WEATHER + 7-DAY FORECAST FOR HERO & TOP BAR ====================
 
     private fun describeWmoCode(code: Int): String = when (code) {
         0 -> "Céu limpo"
@@ -940,6 +1160,17 @@ object NetworkRepository {
         71, 73, 75, 77 -> "Neve"
         95, 96, 99 -> "Tempestade"
         else -> "Tempo estável"
+    }
+
+    private fun formatShortWeekdayPt(isoDate: String, index: Int): String {
+        if (index == 0) return "Hoje"
+        if (index == 1) return "Amanhã"
+        return runCatching {
+            val sdfIn = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+            val parsed = sdfIn.parse(isoDate) ?: return isoDate.takeLast(5)
+            val sdfOut = SimpleDateFormat("EEE", Locale("pt", "BR"))
+            sdfOut.format(parsed).replace(".", "").replaceFirstChar { it.uppercase() }
+        }.getOrDefault(isoDate.takeLast(5))
     }
 
     suspend fun fetchLocalWeatherSummary(): WeatherSummary? = withContext(Dispatchers.IO) {
@@ -964,7 +1195,8 @@ object NetworkRepository {
             }
         }
 
-        val meteoUrl = "https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon&current=temperature_2m,weather_code,is_day&timezone=auto"
+        val meteoUrl =
+            "https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon&current=temperature_2m,weather_code,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&forecast_days=7&timezone=auto"
         val meteoRaw = fetchText(meteoUrl) ?: return@withContext null
         runCatching {
             val root = JSONObject(meteoRaw)
@@ -973,11 +1205,40 @@ object NetworkRepository {
             if (temp.isNaN()) return@withContext null
             val code = current.optInt("weather_code", 0)
             val isDay = current.optInt("is_day", 1) == 1
+
+            val dailyOut = mutableListOf<WeatherDayForecast>()
+            val dailyObj = root.optJSONObject("daily")
+            val dates = dailyObj?.optJSONArray("time")
+            val codes = dailyObj?.optJSONArray("weather_code")
+            val maxArr = dailyObj?.optJSONArray("temperature_2m_max")
+            val minArr = dailyObj?.optJSONArray("temperature_2m_min")
+            val precArr = dailyObj?.optJSONArray("precipitation_probability_max")
+            if (dates != null && maxArr != null && minArr != null) {
+                val count = minOf(dates.length(), maxArr.length(), minArr.length(), 7)
+                for (i in 0 until count) {
+                    val dStr = dates.optString(i)
+                    val tMax = maxArr.optDouble(i, temp)
+                    val tMin = minArr.optDouble(i, temp)
+                    val dCode = codes?.optInt(i, code) ?: code
+                    val prec = precArr?.optInt(i, 0) ?: 0
+                    dailyOut.add(
+                        WeatherDayForecast(
+                            dayLabel = formatShortWeekdayPt(dStr, i),
+                            tempMaxC = kotlin.math.round(tMax).toInt(),
+                            tempMinC = kotlin.math.round(tMin).toInt(),
+                            condition = describeWmoCode(dCode),
+                            precipProb = prec.coerceIn(0, 100),
+                        ),
+                    )
+                }
+            }
+
             WeatherSummary(
                 city = city,
                 tempC = kotlin.math.round(temp).toInt(),
                 condition = describeWmoCode(code),
                 isDay = isDay,
+                daily = dailyOut,
             )
         }.getOrNull()
     }

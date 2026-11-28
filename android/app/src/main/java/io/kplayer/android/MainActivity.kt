@@ -60,12 +60,15 @@ import io.kplayer.android.data.InstalledTvApp
 import io.kplayer.android.data.IptvCategory
 import io.kplayer.android.data.IptvChannel
 import io.kplayer.android.data.IptvSource
+import io.kplayer.android.data.MatchDetail
 import io.kplayer.android.data.MediaScanner
 import io.kplayer.android.data.NetworkRepository
+import io.kplayer.android.data.NewsHeadline
 import io.kplayer.android.data.RadioStation
 import io.kplayer.android.data.RecentMediaItem
 import io.kplayer.android.data.VideoItem
 import io.kplayer.android.data.WeatherSummary
+import io.kplayer.android.launcher.BootCompletedReceiver
 import io.kplayer.android.launcher.DefaultLauncherManager
 import io.kplayer.android.launcher.LauncherStatus
 import io.kplayer.android.player.KPlayerEngine
@@ -255,13 +258,20 @@ class MainActivity : ComponentActivity() {
         return super.onKeyDown(keyCode, event)
     }
 
+    private var canDrawOverlaysState by mutableStateOf(true)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         engine = KPlayerEngine(applicationContext)
 
-        val prefs = getSharedPreferences("kplayer_android_prefs", MODE_PRIVATE)
+        val prefs = runCatching {
+            getSharedPreferences("kplayer_android_prefs", MODE_PRIVATE)
+        }.getOrElse {
+            createDeviceProtectedStorageContext().getSharedPreferences("kplayer_android_prefs", MODE_PRIVATE)
+        }
         forceImmersiveState = prefs.getBoolean("force_immersive_launcher", false)
+        canDrawOverlaysState = BootCompletedReceiver.canStartFromBootBackground(this)
         refreshLauncherStatus(intent)
         refreshHardwareStatus()
 
@@ -313,6 +323,13 @@ class MainActivity : ComponentActivity() {
             var privateListUnlocked by remember { mutableStateOf(false) }
 
             var weatherSummary by remember { mutableStateOf<WeatherSummary?>(null) }
+            var newsHeadlines by remember { mutableStateOf<List<NewsHeadline>>(emptyList()) }
+            var favoriteTeam by remember {
+                mutableStateOf(prefs.getString("favorite_team", "Flamengo").orEmpty().ifBlank { "Flamengo" })
+            }
+            var autoStartOnBoot by remember {
+                mutableStateOf(BootCompletedReceiver.isAutoStartEnabled(this@MainActivity))
+            }
             var audioTracks by remember { mutableStateOf<List<AudioTrack>>(emptyList()) }
             var videos by remember { mutableStateOf<List<VideoItem>>(emptyList()) }
             var installedApps by remember { mutableStateOf<List<InstalledTvApp>>(emptyList()) }
@@ -332,6 +349,9 @@ class MainActivity : ComponentActivity() {
 
             var footballMatches by remember { mutableStateOf<List<FootballMatch>>(emptyList()) }
             var footballLoading by remember { mutableStateOf(false) }
+            var selectedFootballMatch by remember { mutableStateOf<FootballMatch?>(null) }
+            var footballMatchDetail by remember { mutableStateOf<MatchDetail?>(null) }
+            var footballDetailLoading by remember { mutableStateOf(false) }
 
             // Auto-Update State (GitHub Releases & updates/latest.json)
             var updateRepo by remember {
@@ -528,13 +548,23 @@ class MainActivity : ComponentActivity() {
             }
 
             // Lock Back button to Launcher Home when acting as Default Launcher
-            BackHandler(enabled = launcherStatus.isLauncherModeActive || showGlobalSearch || showSettings || showNowPlaying) {
+            BackHandler(
+                enabled = launcherStatus.isLauncherModeActive ||
+                    showGlobalSearch ||
+                    showSettings ||
+                    showNowPlaying ||
+                    selectedFootballMatch != null,
+            ) {
                 when {
                     playback.activeVideo != null || playback.activeIptv != null -> engine.clearVideoOverlay()
                     showGlobalSearch -> showGlobalSearch = false
                     showSettings -> showSettings = false
                     showNowPlaying -> showNowPlaying = false
                     noticeTarget != null -> noticeTarget = null
+                    selectedFootballMatch != null -> {
+                        selectedFootballMatch = null
+                        footballMatchDetail = null
+                    }
                     currentTab != AndroidTab.HOME -> currentTab = AndroidTab.HOME
                     else -> { /* Stay anchored on Default TV Home Launcher */ }
                 }
@@ -581,11 +611,45 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            fun loadFootball() {
+            fun loadFootball(silent: Boolean = false) {
                 scope.launch {
-                    footballLoading = true
+                    if (!silent) footballLoading = true
                     footballMatches = NetworkRepository.fetchFootballMatches()
-                    footballLoading = false
+                    if (!silent) footballLoading = false
+                }
+            }
+
+            fun openFootballMatch(match: FootballMatch) {
+                currentTab = AndroidTab.FOOTBALL
+                selectedFootballMatch = match
+                footballMatchDetail = null
+                scope.launch {
+                    footballDetailLoading = true
+                    footballMatchDetail = NetworkRepository.fetchFootballMatchDetail(match)
+                    footballDetailLoading = false
+                }
+            }
+
+            fun openLiveSportsIptv() {
+                if (!noticeAccepted) {
+                    noticeTarget = AndroidTab.IPTV
+                    return
+                }
+                currentTab = AndroidTab.IPTV
+                iptvSource = IptvSource.CANAIS
+                scope.launch {
+                    iptvLoading = true
+                    val cats = NetworkRepository.fetchIptvCategories(IptvSource.CANAIS, userIptvPlaylists, false)
+                    iptvCategories = cats
+                    val sportsCat = cats.firstOrNull {
+                        it.title.contains("Esport", ignoreCase = true) ||
+                            it.id.contains("Esport", ignoreCase = true)
+                    } ?: cats.firstOrNull()
+                    iptvSelectedCat = sportsCat
+                    if (sportsCat != null) {
+                        iptvItems = NetworkRepository.fetchIptvItems(IptvSource.CANAIS, sportsCat.id, userIptvPlaylists)
+                    }
+                    iptvLoading = false
                 }
             }
 
@@ -597,6 +661,9 @@ class MainActivity : ComponentActivity() {
                 loadRadio(radioCategory)
                 launch {
                     weatherSummary = NetworkRepository.fetchLocalWeatherSummary()
+                }
+                launch {
+                    newsHeadlines = NetworkRepository.fetchNewsHeadlines()
                 }
                 launch {
                     val previewChannels = NetworkRepository.fetchIptvItems(IptvSource.CANAIS, "all", userIptvPlaylists)
@@ -618,6 +685,19 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
+            // Live 45s auto-refresh while on Placar da Bola screen
+            LaunchedEffect(currentTab, selectedFootballMatch?.id) {
+                if (currentTab != AndroidTab.FOOTBALL) return@LaunchedEffect
+                while (true) {
+                    delay(45_000L)
+                    loadFootball(silent = true)
+                    selectedFootballMatch?.let { activeMatch ->
+                        val updated = NetworkRepository.fetchFootballMatchDetail(activeMatch)
+                        if (updated != null) footballMatchDetail = updated
+                    }
+                }
+            }
+
             LaunchedEffect(Unit) {
                 while (true) {
                     engine.syncProgress()
@@ -629,6 +709,9 @@ class MainActivity : ComponentActivity() {
                 if ((tab == AndroidTab.IPTV || tab == AndroidTab.RADIO) && !noticeAccepted) {
                     noticeTarget = tab
                     return
+                }
+                if (tab != AndroidTab.FOOTBALL) {
+                    selectedFootballMatch = null
                 }
                 currentTab = tab
                 if (tab == AndroidTab.RADIO && radioStations.isEmpty()) loadRadio(radioCategory)
@@ -715,6 +798,8 @@ class MainActivity : ComponentActivity() {
                                 wallpaperIndex = wallpaperIndex,
                                 isWide = isWide,
                                 launcherStatus = launcherStatus,
+                                autoStartOnBoot = autoStartOnBoot,
+                                canDrawOverlays = canDrawOverlaysState,
                                 hasParentalPin = parentalPinHash.isNotBlank(),
                                 updateInfo = updateInfo,
                                 updateRepo = updateRepo,
@@ -735,6 +820,13 @@ class MainActivity : ComponentActivity() {
                                     forceImmersiveState = enabled
                                     prefs.edit().putBoolean("force_immersive_launcher", enabled).apply()
                                     refreshLauncherStatus(intent)
+                                },
+                                onToggleAutoStartOnBoot = { enabled ->
+                                    autoStartOnBoot = enabled
+                                    BootCompletedReceiver.setAutoStartEnabled(this@MainActivity, enabled)
+                                },
+                                onRequestOverlayPermission = {
+                                    BootCompletedReceiver.openOverlayPermissionSettings(this@MainActivity)
                                 },
                                 onSetParentalPin = { pin ->
                                     val hashed = hashPin(pin)
@@ -839,6 +931,8 @@ class MainActivity : ComponentActivity() {
                                             audioTracks = audioTracks,
                                             videos = videos,
                                             matches = footballMatches,
+                                            newsHeadlines = newsHeadlines,
+                                            favoriteTeam = favoriteTeam,
                                             quickRadios = radioStations,
                                             quickChannels = iptvItems.ifEmpty { quickIptvChannels },
                                             installedApps = installedApps,
@@ -850,6 +944,11 @@ class MainActivity : ComponentActivity() {
                                             updateInfo = updateInfo,
                                             isWide = isWide,
                                             onOpenTab = ::navigateTab,
+                                            onOpenMatch = ::openFootballMatch,
+                                            onSelectFavoriteTeam = { club ->
+                                                favoriteTeam = club
+                                                prefs.edit().putString("favorite_team", club).apply()
+                                            },
                                             onOpenVideos = {
                                                 videos.firstOrNull()?.let { playVideoAndRecord(it) }
                                             },
@@ -945,9 +1044,26 @@ class MainActivity : ComponentActivity() {
                                             palette = palette,
                                             matches = footballMatches,
                                             loading = footballLoading,
+                                            favoriteTeam = favoriteTeam,
+                                            selectedMatch = selectedFootballMatch,
+                                            matchDetail = footballMatchDetail,
+                                            detailLoading = footballDetailLoading,
                                             gridColumns = gridColumns,
                                             bottomInsetDp = 96,
-                                            onRefresh = ::loadFootball,
+                                            onSelectFavoriteTeam = { club ->
+                                                favoriteTeam = club
+                                                prefs.edit().putString("favorite_team", club).apply()
+                                            },
+                                            onSelectMatch = ::openFootballMatch,
+                                            onCloseMatchDetail = {
+                                                selectedFootballMatch = null
+                                                footballMatchDetail = null
+                                            },
+                                            onRefreshMatchDetail = {
+                                                selectedFootballMatch?.let { openFootballMatch(it) }
+                                            },
+                                            onOpenLiveSports = ::openLiveSportsIptv,
+                                            onRefresh = { loadFootball(silent = false) },
                                         )
 
                                         AndroidTab.APPS -> TvAppsGridScreen(
@@ -1032,6 +1148,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        canDrawOverlaysState = BootCompletedReceiver.canStartFromBootBackground(this)
         refreshLauncherStatus(intent)
         refreshHardwareStatus()
     }

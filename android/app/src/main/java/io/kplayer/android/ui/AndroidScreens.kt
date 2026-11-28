@@ -57,6 +57,7 @@ import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.SportsSoccer
+import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Tv
@@ -106,6 +107,7 @@ import io.kplayer.android.data.IptvCategory
 import io.kplayer.android.data.IptvChannel
 import io.kplayer.android.data.IptvSource
 import io.kplayer.android.data.KPLAYER_TERMS_PAGES
+import io.kplayer.android.data.MatchDetail
 import io.kplayer.android.data.RadioStation
 import io.kplayer.android.data.RepeatMode
 import io.kplayer.android.data.VideoFit
@@ -1979,20 +1981,357 @@ fun RadioPortraitScreen(
     }
 }
 
+private val SPORTS_POPULAR_TEAMS = listOf(
+    "Flamengo",
+    "Palmeiras",
+    "Corinthians",
+    "São Paulo",
+    "Vasco",
+    "Botafogo",
+    "Grêmio",
+    "Internacional",
+    "Atlético-MG",
+    "Cruzeiro",
+    "Fluminense",
+    "Santos",
+    "Bahia",
+    "Real Madrid",
+    "Barcelona",
+)
+
+private fun normalizeSportsClub(raw: String): String {
+    return java.text.Normalizer.normalize(raw, java.text.Normalizer.Form.NFD)
+        .replace(Regex("[\\u0300-\\u036f]"), "")
+        .lowercase(java.util.Locale.ROOT)
+        .replace(Regex("[^a-z0-9]+"), "")
+}
+
 @Composable
 fun FootballPortraitScreen(
     palette: KPlayerThemePalette,
     matches: List<FootballMatch>,
     loading: Boolean,
+    favoriteTeam: String = "Flamengo",
+    selectedMatch: FootballMatch? = null,
+    matchDetail: MatchDetail? = null,
+    detailLoading: Boolean = false,
     gridColumns: Int = 1,
     bottomInsetDp: Int = 148,
+    onSelectFavoriteTeam: (String) -> Unit = {},
+    onSelectMatch: (FootballMatch) -> Unit = {},
+    onCloseMatchDetail: () -> Unit = {},
+    onRefreshMatchDetail: () -> Unit = {},
+    onOpenLiveSports: () -> Unit = {},
     onRefresh: () -> Unit,
 ) {
     var filter by remember { mutableStateOf("Todos") }
-    val filters = listOf("Todos", "Ao vivo", "Brasil", "Europa")
+    var detailTab by remember { mutableStateOf("stats") }
+    var showTeamPicker by remember { mutableStateOf(false) }
+
+    if (selectedMatch != null) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(palette.bg)
+                .padding(horizontal = if (gridColumns > 1) 24.dp else 16.dp),
+        ) {
+            Spacer(Modifier.height(12.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                OutlinedButton(
+                    onClick = onCloseMatchDetail,
+                    shape = RoundedCornerShape(12.dp),
+                ) {
+                    Icon(
+                        Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = "Voltar",
+                        tint = palette.text,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text("Voltar ao Placar", color = palette.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Button(
+                        onClick = onOpenLiveSports,
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = palette.accent),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                    ) {
+                        Icon(Icons.Rounded.Tv, contentDescription = null, tint = palette.bg, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Assistir Esportes Ao Vivo", color = palette.bg, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
+                    IconButton(onClick = onRefreshMatchDetail) {
+                        Icon(Icons.Rounded.Refresh, contentDescription = "Atualizar estatísticas", tint = palette.text)
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(12.dp))
+
+            // Match Scoreboard Hero
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(palette.panel)
+                    .border(
+                        width = 1.dp,
+                        color = if (selectedMatch.state == "live") palette.accent.copy(alpha = 0.65f) else palette.text.copy(alpha = 0.10f),
+                        shape = RoundedCornerShape(18.dp),
+                    )
+                    .padding(18.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = "${selectedMatch.league} · ${selectedMatch.status}",
+                    color = if (selectedMatch.state == "live") palette.accent else palette.muted,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = selectedMatch.home,
+                        color = palette.text,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 18.sp,
+                        textAlign = TextAlign.End,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        text = "${selectedMatch.homeScore}  ×  ${selectedMatch.awayScore}",
+                        color = palette.accent,
+                        fontWeight = FontWeight.Black,
+                        fontSize = 26.sp,
+                        modifier = Modifier.padding(horizontal = 18.dp),
+                    )
+                    Text(
+                        text = selectedMatch.away,
+                        color = palette.text,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 18.sp,
+                        textAlign = TextAlign.Start,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                val metaInfo = buildList {
+                    if (!matchDetail?.venue.isNullOrBlank()) add(matchDetail!!.venue)
+                    if (!matchDetail?.referee.isNullOrBlank()) add("Árbitro: ${matchDetail!!.referee}")
+                }.joinToString(" · ")
+                if (metaInfo.isNotBlank()) {
+                    Text(metaInfo, color = palette.muted, fontSize = 11.sp, textAlign = TextAlign.Center)
+                }
+            }
+
+            Spacer(Modifier.height(12.dp))
+
+            // Detail Sub-tabs
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(
+                    "stats" to "Estatísticas (${matchDetail?.stats?.size ?: 0})",
+                    "events" to "Eventos (${matchDetail?.events?.size ?: 0})",
+                    "lineups" to "Escalações",
+                ).forEach { (id, label) ->
+                    val active = detailTab == id
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (active) palette.accent else palette.panel,
+                        modifier = Modifier.clickable { detailTab = id },
+                    ) {
+                        Text(
+                            text = label,
+                            color = if (active) palette.bg else palette.text,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.sp,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(12.dp))
+
+            if (detailLoading) {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(color = palette.accent)
+                }
+            } else if (matchDetail == null) {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text(
+                        text = "Estatísticas detalhadas ficam disponíveis assim que a partida iniciar.",
+                        color = palette.muted,
+                        fontSize = 14.sp,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(bottom = bottomInsetDp.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    when (detailTab) {
+                        "stats" -> {
+                            if (matchDetail.stats.isEmpty()) {
+                                item {
+                                    Text(
+                                        "Nenhuma estatística registrada ainda para esta partida.",
+                                        color = palette.muted,
+                                        fontSize = 13.sp,
+                                    )
+                                }
+                            } else {
+                                items(matchDetail.stats) { st ->
+                                    val sum = (st.homeNum + st.awayNum).coerceAtLeast(1.0)
+                                    val homeFraction = (st.homeNum / sum).toFloat().coerceIn(0.05f, 0.95f)
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(palette.panel)
+                                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                        ) {
+                                            Text(st.home, color = palette.text, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                            Text(st.label, color = palette.muted, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                                            Text(st.away, color = palette.text, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                        }
+                                        LinearProgressIndicator(
+                                            progress = { homeFraction },
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(6.dp)
+                                                .clip(RoundedCornerShape(4.dp)),
+                                            color = palette.accent,
+                                            trackColor = palette.text.copy(alpha = 0.16f),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        "events" -> {
+                            if (matchDetail.events.isEmpty()) {
+                                item {
+                                    Text("Nenhum lance/evento registrado ainda.", color = palette.muted, fontSize = 13.sp)
+                                }
+                            } else {
+                                items(matchDetail.events) { ev ->
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(palette.panel)
+                                            .padding(12.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text(
+                                            text = ev.minute,
+                                            color = palette.accent,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            fontSize = 13.sp,
+                                            modifier = Modifier.width(46.dp),
+                                        )
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(ev.detail, color = palette.text, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                                            if (ev.team.isNotBlank() || ev.player.isNotBlank()) {
+                                                Text(
+                                                    text = listOf(ev.team, ev.player).filter { it.isNotBlank() }.joinToString(" · "),
+                                                    color = palette.muted,
+                                                    fontSize = 11.sp,
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        else -> {
+                            item {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    Column(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(14.dp))
+                                            .background(palette.panel)
+                                            .padding(12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        Text(
+                                            text = selectedMatch.home + if (matchDetail.homeFormation.isNotBlank()) " (${matchDetail.homeFormation})" else "",
+                                            color = palette.accent,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 13.sp,
+                                        )
+                                        if (matchDetail.homeLineup.isEmpty()) {
+                                            Text("Escalação ainda não divulgada.", color = palette.muted, fontSize = 12.sp)
+                                        } else {
+                                            matchDetail.homeLineup.forEach { p ->
+                                                Text(p, color = palette.text, fontSize = 12.sp)
+                                            }
+                                        }
+                                    }
+                                    Column(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(14.dp))
+                                            .background(palette.panel)
+                                            .padding(12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        Text(
+                                            text = selectedMatch.away + if (matchDetail.awayFormation.isNotBlank()) " (${matchDetail.awayFormation})" else "",
+                                            color = palette.accent,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 13.sp,
+                                        )
+                                        if (matchDetail.awayLineup.isEmpty()) {
+                                            Text("Escalação ainda não divulgada.", color = palette.muted, fontSize = 12.sp)
+                                        } else {
+                                            matchDetail.awayLineup.forEach { p ->
+                                                Text(p, color = palette.text, fontSize = 12.sp)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return
+    }
+
+    val liveCount = matches.count { it.state == "live" }
+    val filters = listOf("Todos", "Ao vivo", "Meu Time", "Brasil", "Europa")
+    val favNeedle = remember(favoriteTeam) { normalizeSportsClub(favoriteTeam) }
     val filtered = matches.filter { m ->
         when (filter) {
             "Ao vivo" -> m.state == "live"
+            "Meu Time" -> favNeedle.length >= 3 && (
+                normalizeSportsClub(m.home).contains(favNeedle) ||
+                    normalizeSportsClub(m.away).contains(favNeedle)
+                )
             "Brasil" -> m.region == "br"
             "Europa" -> m.region == "eu"
             else -> true
@@ -2011,25 +2350,79 @@ fun FootballPortraitScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column {
+            Column(modifier = Modifier.weight(1f)) {
                 Text("Placar da Bola", color = palette.text, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                Text("${matches.count { it.state == "live" }} ao vivo agora", color = palette.accent, fontSize = 12.sp)
+                Text(
+                    text = "$liveCount ao vivo agora · Seu time: $favoriteTeam · Toque em qualquer partida para estatísticas",
+                    color = palette.accent,
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
-            IconButton(onClick = onRefresh) {
-                Icon(Icons.Rounded.Refresh, contentDescription = "Atualizar", tint = palette.text)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Button(
+                    onClick = onOpenLiveSports,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = palette.accent),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                ) {
+                    Icon(Icons.Rounded.Tv, contentDescription = null, tint = palette.bg, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Esportes Ao Vivo", color = palette.bg, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                }
+                OutlinedButton(
+                    onClick = { showTeamPicker = !showTeamPicker },
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                ) {
+                    Icon(Icons.Rounded.Star, contentDescription = null, tint = palette.accent, modifier = Modifier.size(15.dp))
+                    Spacer(Modifier.width(5.dp))
+                    Text(favoriteTeam, color = palette.text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                }
+                IconButton(onClick = onRefresh) {
+                    Icon(Icons.Rounded.Refresh, contentDescription = "Atualizar", tint = palette.text)
+                }
             }
         }
+
+        if (showTeamPicker) {
+            Spacer(Modifier.height(8.dp))
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(SPORTS_POPULAR_TEAMS) { club ->
+                    val active = club.equals(favoriteTeam, ignoreCase = true)
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (active) palette.accent else palette.elevated,
+                        modifier = Modifier.clickable {
+                            onSelectFavoriteTeam(club)
+                            showTeamPicker = false
+                        },
+                    ) {
+                        Text(
+                            text = club,
+                            color = if (active) palette.bg else palette.text,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                        )
+                    }
+                }
+            }
+        }
+
         Spacer(Modifier.height(10.dp))
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(filters) { f ->
                 val active = f == filter
+                val label = if (f == "Ao vivo") "Ao vivo ($liveCount)" else f
                 Surface(
                     shape = RoundedCornerShape(12.dp),
                     color = if (active) palette.accent else palette.panel,
                     modifier = Modifier.clickable { filter = f },
                 ) {
                     Text(
-                        text = f,
+                        text = label,
                         color = if (active) palette.bg else palette.text,
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 13.sp,
@@ -2043,6 +2436,27 @@ fun FootballPortraitScreen(
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(color = palette.accent)
             }
+        } else if (filtered.isEmpty()) {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = if (filter == "Ao vivo") "Nenhuma partida em andamento neste momento."
+                        else if (filter == "Meu Time") "Nenhuma partida de $favoriteTeam na rodada atual."
+                        else "Nenhuma partida encontrada para este filtro.",
+                        color = palette.muted,
+                        fontSize = 14.sp,
+                    )
+                    Button(
+                        onClick = onOpenLiveSports,
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = palette.accent),
+                    ) {
+                        Icon(Icons.Rounded.Tv, contentDescription = null, tint = palette.bg, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Abrir Canais de Esportes Ao Vivo", color = palette.bg, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    }
+                }
+            }
         } else {
             LazyVerticalGrid(
                 columns = GridCells.Fixed(gridColumns.coerceAtLeast(1)),
@@ -2051,11 +2465,24 @@ fun FootballPortraitScreen(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 items(filtered, key = { it.id }) { m ->
+                    var focused by remember { mutableStateOf(false) }
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(16.dp))
-                            .background(palette.panel)
+                            .background(if (focused) palette.elevated else palette.panel)
+                            .onFocusChanged { focused = it.isFocused }
+                            .border(
+                                width = if (focused) 2.dp else 1.dp,
+                                color = when {
+                                    focused -> palette.accent
+                                    m.state == "live" -> palette.accent.copy(alpha = 0.55f)
+                                    else -> palette.text.copy(alpha = 0.08f)
+                                },
+                                shape = RoundedCornerShape(16.dp),
+                            )
+                            .clickable { onSelectMatch(m) }
+                            .focusable()
                             .padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
@@ -2063,9 +2490,9 @@ fun FootballPortraitScreen(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
-                            Text(m.league, color = palette.muted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                            Text(m.league, color = palette.muted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                             Text(
-                                text = m.status,
+                                text = if (m.state == "live") "● ${m.status}" else m.status,
                                 color = if (m.state == "live") palette.accent else palette.dim,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
@@ -2076,7 +2503,7 @@ fun FootballPortraitScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(m.home, color = palette.text, fontWeight = FontWeight.Bold, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                            Text(m.home, color = palette.text, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                             Text(
                                 text = "${m.homeScore}  ×  ${m.awayScore}",
                                 color = palette.accent,
@@ -2090,9 +2517,16 @@ fun FootballPortraitScreen(
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 15.sp,
                                 textAlign = TextAlign.End,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f),
                             )
                         }
+                        Text(
+                            text = "Ver estatísticas, lances e escalações →",
+                            color = palette.muted,
+                            fontSize = 11.sp,
+                        )
                     }
                 }
             }
@@ -2107,6 +2541,8 @@ fun SettingsAndTermsSheet(
     wallpaperIndex: Int = 0,
     isWide: Boolean = false,
     launcherStatus: LauncherStatus = LauncherStatus(),
+    autoStartOnBoot: Boolean = true,
+    canDrawOverlays: Boolean = true,
     hasParentalPin: Boolean = false,
     updateInfo: AppUpdateInfo? = null,
     updateRepo: String = "",
@@ -2118,6 +2554,8 @@ fun SettingsAndTermsSheet(
     onSelectWallpaper: (Int) -> Unit = {},
     onRequestDefaultLauncher: () -> Unit = {},
     onToggleForceImmersive: (Boolean) -> Unit = {},
+    onToggleAutoStartOnBoot: (Boolean) -> Unit = {},
+    onRequestOverlayPermission: () -> Unit = {},
     onSetParentalPin: (String) -> Unit = {},
     onClearParentalPin: () -> Unit = {},
     onSaveUpdateRepo: (String) -> Unit = {},
@@ -2209,6 +2647,55 @@ fun SettingsAndTermsSheet(
                             )
                         }
                     }
+                    HorizontalDivider(color = palette.text.copy(alpha = 0.08f))
+                    Text(
+                        text = "Iniciar Primeiro com o Sistema (Direct Boot)",
+                        color = palette.text,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp,
+                    )
+                    Text(
+                        text = if (autoStartOnBoot) {
+                            "Ativo com prioridade máxima (LOCKED_BOOT_COMPLETED + BOOT_COMPLETED + QUICKBOOT). O KPlayer TV abre automaticamente ao ligar a TV Box antes dos demais apps."
+                        } else {
+                            "Desativado. Ative para abrir o KPlayer TV automaticamente assim que o sistema Android ligar."
+                        },
+                        color = palette.muted,
+                        fontSize = 12.sp,
+                        lineHeight = 18.sp,
+                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Button(
+                            onClick = { onToggleAutoStartOnBoot(!autoStartOnBoot) },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = if (autoStartOnBoot) palette.accent else palette.elevated,
+                            ),
+                            shape = RoundedCornerShape(12.dp),
+                        ) {
+                            Text(
+                                text = if (autoStartOnBoot) "Início no Boot: ATIVO" else "Ativar Início no Boot",
+                                color = if (autoStartOnBoot) palette.bg else palette.text,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 12.sp,
+                            )
+                        }
+                        if (!canDrawOverlays) {
+                            OutlinedButton(
+                                onClick = onRequestOverlayPermission,
+                                shape = RoundedCornerShape(12.dp),
+                            ) {
+                                Text(
+                                    text = "Autorizar Sobrepor Apps (Android 10+)",
+                                    color = palette.accent,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 12.sp,
+                                )
+                            }
+                        }
+                    }
                 }
             }
 
@@ -2240,7 +2727,7 @@ fun SettingsAndTermsSheet(
                             Column {
                                 Text("Auto-Update (GitHub Releases & Updater)", color = palette.text, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                                 Text(
-                                    text = "Instalada: v${updateInfo?.currentVersion ?: "3.2.0"} · Mais recente: v${updateInfo?.latestVersion ?: "3.2.0"}",
+                                    text = "Instalada: v${updateInfo?.currentVersion ?: "3.3.0"} · Mais recente: v${updateInfo?.latestVersion ?: "3.3.0"}",
                                     color = palette.muted,
                                     fontSize = 12.sp,
                                 )
@@ -2540,7 +3027,7 @@ fun AdaptiveNavRail(
                 Spacer(Modifier.width(10.dp))
                 Column {
                     Text("KPlayer TV", color = palette.text, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
-                    Text("v3.2.0", color = palette.accent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                    Text("v3.3.0", color = palette.accent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         }

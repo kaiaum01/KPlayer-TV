@@ -253,6 +253,11 @@ export function App() {
   const [showBoot, setShowBoot] = useState(true);
   const [section, setSection] = useState<TvSection>('home');
   const [iptvInitialSource, setIptvInitialSource] = useState<IptvSourceKey>('canais');
+  const [iptvCategoryHint, setIptvCategoryHint] = useState<string>('');
+  const [favoriteTeam, setFavoriteTeam] = useState<string>(() =>
+    readStored<string>('favoriteTeam', 'Flamengo')
+  );
+  const [selectedSportsMatch, setSelectedSportsMatch] = useState<FootballMatch | null>(null);
   const [pendingNoticeTarget, setPendingNoticeTarget] = useState<TvSection | null>(null);
   const [screensaverActive, setScreensaverActive] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -346,6 +351,7 @@ export function App() {
   useEffect(() => writeStored('favTracks', Array.from(favoriteTrackIds)), [favoriteTrackIds]);
   useEffect(() => writeStored('favRadios', favoriteRadios), [favoriteRadios]);
   useEffect(() => writeStored('defaultLauncherMode', launcherModeActive), [launcherModeActive]);
+  useEffect(() => writeStored('favoriteTeam', favoriteTeam), [favoriteTeam]);
 
   useEffect(() => {
     const onOnline = () => setIsOnline(true);
@@ -854,6 +860,7 @@ export function App() {
 
   const handleLauncherNavigate = useCallback(
     (target: LauncherTarget) => {
+      setIptvCategoryHint('');
       if (target === 'iptv-live') {
         setIptvInitialSource('canais');
         navigateToSection('iptv');
@@ -869,6 +876,20 @@ export function App() {
     },
     [navigateToSection]
   );
+
+  const handleOpenMatchStats = useCallback(
+    (match: FootballMatch) => {
+      setSelectedSportsMatch(match);
+      navigateToSection('sports');
+    },
+    [navigateToSection]
+  );
+
+  const handleWatchLiveSports = useCallback(() => {
+    setIptvInitialSource('canais');
+    setIptvCategoryHint('esportes');
+    navigateToSection('iptv');
+  }, [navigateToSection]);
 
   const handleLaunchTvApp = useCallback(
     (app: PinnedTvApp) => {
@@ -1319,6 +1340,7 @@ export function App() {
             weatherData={weatherData}
             matches={matches}
             headlines={headlines}
+            favoriteTeam={favoriteTeam}
             quickChannels={quickChannels}
             quickRadios={quickRadios}
             pinnedApps={pinnedApps}
@@ -1328,6 +1350,11 @@ export function App() {
             isAudioPlaying={isAudioPlaying}
             launcherModeActive={launcherModeActive}
             onNavigate={handleLauncherNavigate}
+            onOpenMatch={handleOpenMatchStats}
+            onSelectFavoriteTeam={(team) => {
+              setFavoriteTeam(team);
+              notify(`Time favorito atualizado para ${team}.`);
+            }}
             onPlayChannel={(ch) => handlePlayIptvChannel(ch, 'Canais ao Vivo', quickChannels)}
             onPlayRadio={playRadioStation}
             onResumeRecent={handleResumeRecent}
@@ -1355,6 +1382,7 @@ export function App() {
               return false;
             }}
             initialSource={iptvInitialSource}
+            initialCategoryHint={iptvCategoryHint}
             onPlayChannel={handlePlayIptvChannel}
             notify={notify}
           />
@@ -1513,6 +1541,14 @@ export function App() {
           <TvSportsView
             theme={theme}
             initialMatches={matches}
+            favoriteTeam={favoriteTeam}
+            initialSelectedMatch={selectedSportsMatch}
+            onClearInitialMatch={() => setSelectedSportsMatch(null)}
+            onSelectFavoriteTeam={(team) => {
+              setFavoriteTeam(team);
+              notify(`Time favorito atualizado para ${team}.`);
+            }}
+            onWatchLiveSports={handleWatchLiveSports}
             onMatchesLoaded={setMatches}
           />
         )}

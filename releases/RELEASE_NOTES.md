@@ -1,23 +1,24 @@
-# KPlayer TV v3.2.0 — Refinamento Completo Android TV OS Launcher
+# KPlayer TV v3.3.0 — Início Prioritário no Boot, Destaque Rotativo e Placar da Bola Completo
 
-Interface **10-Foot Android TV OS Launcher** completa para **Android TV Box**, **Google TV** e **Smart TVs Android**, agora com todos os refinamentos de TV Box: zapping sem sair do vídeo, ícones reais de apps, busca global por voz, bandeja de sistema viva, PIN parental e assinatura fixa para Auto-Update OTA.
+Atualização principal do **KPlayer TV Launcher** para **Android TV Box**, **Google TV** e **Smart TVs Android**, trazendo inicialização prioritária no boot antes de outros apps, carrossel rotativo inteligente no topo da tela inicial e acesso completo às estatísticas e canais ao vivo no Placar da Bola.
 
 ---
 
-## Novidades da v3.2.0
+## Novidades da v3.3.0
 
-- **Assinatura Fixa de Release (Keystore) no CI/CD:** Suporte opcional aos secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` e `ANDROID_KEY_PASSWORD` no Gradle e GitHub Actions para garantir atualizações OTA por cima da versão instalada sem erro de assinatura.
-- **Ícones Reais de Aplicativos & Favoritos Fixáveis:** Os aplicativos instalados no Android TV Box exibem seus ícones oficiais nativos e podem ser fixados ou removidos diretamente da tela inicial do Launcher.
-- **Navegação D-Pad 10-Foot Fluida + Teclas Físicas do Controle:** Animação suave de escala ao focar cartões no controle remoto, foco inicial no botão principal do Hero e suporte às teclas `MENU`, `SEARCH`, `CH+` e `CH-`.
-- **Player de Vídeo & IPTV Pro:** Gaveta lateral de **Zapping Rápido** sem sair da transmissão, barra superior com **EPG ao vivo (Agora / A seguir)** e progresso, troca instantânea de proporção de tela (`Conter`, `Preencher`, `Original`) e reconexão automática de streams com botão manual de reconectar.
-- **Continuar Assistindo & Recentes:** Novo trilho logo abaixo do Hero com histórico persistido dos últimos canais IPTV, rádios, vídeos e músicas reproduzidos para retomada em 1 clique.
-- **Busca Global Unificada com Comando de Voz:** Pesquise simultaneamente em IPTV, Rádios, Músicas, Vídeos e Aplicativos usando o microfone do controle remoto (`RecognizerIntent` no Android TV / Web Speech API na Web).
-- **Bandeja de Sistema Viva & PIN Parental de 4 Dígitos:** Temperatura local em tempo real, ícone real de rede (`Ethernet` / `Wi-Fi` / `Offline`), detecção automática de **Pen Drive USB** conectado e proteção por PIN de 4 dígitos (SHA-256) para listas privadas.
+- **Iniciar Primeiro com o Sistema (Direct Boot + Prioridade Máxima):** O KPlayer TV agora é `directBootAware`, possui prioridade máxima (`999`) no filtro `HOME` e registra o `BootCompletedReceiver` para `LOCKED_BOOT_COMPLETED`, `BOOT_COMPLETED`, `QUICKBOOT_POWERON` e `MY_PACKAGE_REPLACED` — abrindo automaticamente antes dos demais aplicativos ao ligar a TV Box. Inclui controle e atalho de permissão **Sobrepor Apps (Android 10+)** em **Ajustes → Lançador Padrão**.
+- **Rodízio Inteligente no Topo da Tela Inicial:** O banner superior agora faz rodízio automático a cada 7,5 segundos (com abas selecionáveis pelo controle remoto) entre:
+  1. **Clima Agora + Previsão da Semana:** temperatura atual, condição e previsão dos próximos 6 dias.
+  2. **Notícias em Destaque:** manchetes em tempo real do Brasil e do mundo (G1, ge, BBC Brasil).
+  3. **Placar do Seu Time Favorito:** placar ao vivo ou último/próximo jogo do clube escolhido, com seletor rápido de time.
+  4. **TV ao Vivo & Launcher:** atalho rápido para IPTV ao vivo e modo Lançador Padrão.
+- **Placar da Bola com Estatísticas Completas & Ao Vivo:** Toque em qualquer partida para abrir **Estatísticas** (posse de bola, finalizações, chutes no gol, escanteios, faltas e cartões com barras comparativas), **Eventos/Gols** minuto a minuto e **Escalações** com formação tática. Inclui contador de jogos **Ao vivo**, atualização automática a cada 45s, filtro **Meu Time** e botão **Assistir Esportes Ao Vivo** abrindo direto os canais esportivos no IPTV.
+- **IPTV & CI/CD Corrigidos:** Parser nativo para catálogos Saimo (`catalogo.txt` / `filmes` / `séries`) + fallback aberto Brasil sem bloqueio pelo EPG, e workflow GitHub Actions corrigido para gerar e publicar automaticamente novas releases OTA.
 
 ---
 
 ## Como Instalar ou Atualizar no Android TV Box
 
-1. **Instalação Inicial:** Baixe `KPlayer-TV-v3.2.0-AndroidTV.apk` nos anexos desta release e instale no seu TV Box (via Pen Drive USB ou Downloader).
-2. **Definir como Lançador Padrão:** Pressione **HOME (Casinha)** no controle remoto ou abra **Ajustes → Definir como Lançador Padrão**.
-3. **Atualizações Automáticas Futuras:** Configure os 4 secrets de Keystore no repositório GitHub (detalhes em `docs/ANDROID.md`) para que todas as releases futuras sejam instaladas automaticamente pelo Auto-Update sem precisar desinstalar a versão anterior.
+1. **Via Auto-Update:** Abra **Ajustes → Auto-Update → Verificar → Baixar e Instalar** diretamente no KPlayer TV.
+2. **Instalação Manual:** Baixe `KPlayer-TV-v3.3.0-AndroidTV.apk` nos anexos desta release e instale no TV Box.
+3. **Abrir Primeiro ao Ligar a TV:** Defina o KPlayer TV como **Lançador Padrão** (botão **HOME**) e, no Android 10+, autorize **Sobrepor Apps** em **Ajustes → Lançador Padrão** para garantir abertura instantânea no boot.

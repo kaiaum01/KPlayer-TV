@@ -61,7 +61,7 @@ class KPlayerEngine(context: Context) {
         .build()
 
     private val dataSourceFactory = OkHttpDataSource.Factory(httpClient)
-        .setUserAgent("Mozilla/5.0 (Linux; Android 14) KPlayerTV/3.2.0")
+        .setUserAgent("Mozilla/5.0 (Linux; Android 14) KPlayerTV/3.3.0")
 
     val exoPlayer: ExoPlayer = ExoPlayer.Builder(context)
         .setMediaSourceFactory(DefaultMediaSourceFactory(dataSourceFactory))

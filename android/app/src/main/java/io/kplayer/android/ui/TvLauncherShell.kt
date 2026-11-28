@@ -1,6 +1,7 @@
 package io.kplayer.android.ui
 
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -38,6 +39,7 @@ import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material.icons.rounded.Newspaper
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PushPin
@@ -46,6 +48,7 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SettingsEthernet
 import androidx.compose.material.icons.rounded.SportsSoccer
+import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material.icons.rounded.Usb
@@ -62,6 +65,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -92,12 +96,14 @@ import io.kplayer.android.data.AudioTrack
 import io.kplayer.android.data.FootballMatch
 import io.kplayer.android.data.InstalledTvApp
 import io.kplayer.android.data.IptvChannel
+import io.kplayer.android.data.NewsHeadline
 import io.kplayer.android.data.RadioStation
 import io.kplayer.android.data.RecentMediaItem
 import io.kplayer.android.data.VideoItem
 import io.kplayer.android.data.WeatherSummary
 import io.kplayer.android.launcher.LauncherStatus
 import io.kplayer.android.player.PlaybackUiState
+import kotlinx.coroutines.delay
 import io.kplayer.android.system.NetworkKind
 import io.kplayer.android.system.SystemHardwareStatus
 import io.kplayer.android.theme.KPlayerThemePalette
@@ -424,6 +430,31 @@ private data class BuiltInTvModule(
  * 5. Seus Apps do TV Box (real Android app icons + pinned favorites first)
  * 6. Zapping Rápido · IPTV & Rádios + Placar da Bola
  */
+private val HERO_POPULAR_TEAMS = listOf(
+    "Flamengo",
+    "Palmeiras",
+    "Corinthians",
+    "São Paulo",
+    "Vasco",
+    "Botafogo",
+    "Grêmio",
+    "Internacional",
+    "Atlético-MG",
+    "Cruzeiro",
+    "Fluminense",
+    "Santos",
+    "Bahia",
+    "Real Madrid",
+    "Barcelona",
+)
+
+private fun normalizeTeamQuery(raw: String): String {
+    return java.text.Normalizer.normalize(raw, java.text.Normalizer.Form.NFD)
+        .replace(Regex("[\\u0300-\\u036f]"), "")
+        .lowercase(java.util.Locale.ROOT)
+        .replace(Regex("[^a-z0-9]+"), "")
+}
+
 @Composable
 fun TvLauncherHomeScreen(
     palette: KPlayerThemePalette,
@@ -432,6 +463,8 @@ fun TvLauncherHomeScreen(
     audioTracks: List<AudioTrack>,
     videos: List<VideoItem>,
     matches: List<FootballMatch>,
+    newsHeadlines: List<NewsHeadline> = emptyList(),
+    favoriteTeam: String = "Flamengo",
     quickRadios: List<RadioStation>,
     quickChannels: List<IptvChannel>,
     installedApps: List<InstalledTvApp>,
@@ -443,6 +476,8 @@ fun TvLauncherHomeScreen(
     updateInfo: AppUpdateInfo?,
     isWide: Boolean,
     onOpenTab: (AndroidTab) -> Unit,
+    onOpenMatch: (FootballMatch) -> Unit = { onOpenTab(AndroidTab.FOOTBALL) },
+    onSelectFavoriteTeam: (String) -> Unit = {},
     onOpenVideos: () -> Unit,
     onOpenSearch: () -> Unit = {},
     onOpenSettings: () -> Unit,
@@ -457,10 +492,41 @@ fun TvLauncherHomeScreen(
 ) {
     val greeting = remember { currentGreeting() }
     val heroCtaFocusRequester = remember { FocusRequester() }
+    var activeSlide by remember { mutableIntStateOf(0) }
+    var newsIndex by remember { mutableIntStateOf(0) }
+    var showTeamPicker by remember { mutableStateOf(false) }
+
+    val heroSlides = listOf("Clima & Semana", "Notícias", "Meu Time", "TV ao Vivo")
 
     LaunchedEffect(Unit) {
         runCatching { heroCtaFocusRequester.requestFocus() }
     }
+
+    // Auto-rotate top Hero carousel every 7 seconds (pauses while choosing favorite team)
+    LaunchedEffect(showTeamPicker, newsHeadlines.size) {
+        if (showTeamPicker) return@LaunchedEffect
+        while (true) {
+            delay(7_500L)
+            activeSlide = (activeSlide + 1) % heroSlides.size
+            if (activeSlide == 1 && newsHeadlines.isNotEmpty()) {
+                newsIndex = (newsIndex + 1) % newsHeadlines.size
+            }
+        }
+    }
+
+    val favoriteMatch = remember(matches, favoriteTeam) {
+        val needle = normalizeTeamQuery(favoriteTeam)
+        if (needle.length >= 3) {
+            matches.firstOrNull { m ->
+                val h = normalizeTeamQuery(m.home)
+                val a = normalizeTeamQuery(m.away)
+                h.contains(needle) || needle.contains(h) || a.contains(needle) || needle.contains(a)
+            }
+        } else null
+    }
+    val highlightedMatch = favoriteMatch
+        ?: matches.firstOrNull { it.state == "live" }
+        ?: matches.firstOrNull()
 
     val orderedHomeApps = remember(installedApps, pinnedAppPackages) {
         if (pinnedAppPackages.isEmpty()) {
@@ -497,12 +563,12 @@ fun TvLauncherHomeScreen(
         ),
         verticalArrangement = Arrangement.spacedBy(24.dp),
     ) {
-        // 1. CINEMA SPOTLIGHT HERO STAGE
+        // 1. CINEMA SPOTLIGHT HERO STAGE — 4-Slide Auto-Rotating Hub (Weather+Week · News · Favorite Team · Live TV)
         item {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(if (isWide) 308.dp else 280.dp)
+                    .height(if (isWide) 338.dp else 318.dp)
                     .clip(RoundedCornerShape(26.dp))
                     .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(26.dp)),
             ) {
@@ -518,9 +584,9 @@ fun TvLauncherHomeScreen(
                         .background(
                             Brush.horizontalGradient(
                                 colors = listOf(
-                                    Color.Black.copy(alpha = 0.90f),
-                                    Color.Black.copy(alpha = 0.62f),
-                                    Color.Black.copy(alpha = 0.22f),
+                                    Color.Black.copy(alpha = 0.92f),
+                                    Color.Black.copy(alpha = 0.68f),
+                                    Color.Black.copy(alpha = 0.28f),
                                 ),
                             ),
                         ),
@@ -531,9 +597,9 @@ fun TvLauncherHomeScreen(
                         .background(
                             Brush.verticalGradient(
                                 colors = listOf(
-                                    Color.Black.copy(alpha = 0.25f),
+                                    Color.Black.copy(alpha = 0.30f),
                                     Color.Transparent,
-                                    Color.Black.copy(alpha = 0.80f),
+                                    Color.Black.copy(alpha = 0.84f),
                                 ),
                             ),
                         ),
@@ -542,10 +608,10 @@ fun TvLauncherHomeScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(if (isWide) 28.dp else 20.dp),
+                        .padding(if (isWide) 26.dp else 18.dp),
                     verticalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    // Top subtle contextual line (zero pills)
+                    // Top bar: Greeting + Rotating Slide Selector Tabs + Wallpaper switcher
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -564,12 +630,12 @@ fun TvLauncherHomeScreen(
                             )
                             val contextLine = buildString {
                                 if (weather != null) {
-                                    append("· ${weather.tempC}°C ${weather.condition} em ${weather.city} ")
+                                    append("· ${weather.tempC}°C ${weather.city} ")
                                 }
                                 if (launcherStatus.isLauncherModeActive) {
                                     append("· Modo Lançador Padrão")
                                 } else {
-                                    append("· Android TV Box · v3.2.0")
+                                    append("· KPlayer TV v3.3.0")
                                 }
                             }
                             Text(
@@ -582,29 +648,51 @@ fun TvLauncherHomeScreen(
                         }
 
                         Row(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable(onClick = onCycleWallpaper)
-                                .padding(horizontal = 8.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Icon(
-                                Icons.Rounded.AutoAwesome,
-                                contentDescription = "Trocar fundo",
-                                tint = palette.accent,
-                                modifier = Modifier.size(14.dp),
-                            )
-                            Text(
-                                text = "Fundo: ${wallpaper.label}",
-                                color = Color(0xFFE4E4E7),
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Medium,
-                            )
+                            heroSlides.forEachIndexed { idx, label ->
+                                val selected = idx == activeSlide
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(
+                                            if (selected) palette.accent else Color.White.copy(alpha = 0.10f),
+                                        )
+                                        .clickable { activeSlide = idx }
+                                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                                ) {
+                                    Text(
+                                        text = label,
+                                        color = if (selected) {
+                                            if (palette.isLight) Color.White else Color(0xFF080A0C)
+                                        } else {
+                                            Color(0xFFE4E4E7)
+                                        },
+                                        fontSize = 11.sp,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                        maxLines = 1,
+                                    )
+                                }
+                            }
+                            if (isWide) {
+                                Spacer(Modifier.width(4.dp))
+                                IconButton(
+                                    onClick = onCycleWallpaper,
+                                    modifier = Modifier.size(30.dp),
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.AutoAwesome,
+                                        contentDescription = "Trocar fundo (${wallpaper.label})",
+                                        tint = palette.accent,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
+                            }
                         }
                     }
 
-                    // Bottom Hero Content + Live Now Playing Card
+                    // Rotating Spotlight Center-Bottom Content + Optional Now Playing Mini-Card
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -614,67 +702,345 @@ fun TvLauncherHomeScreen(
                             modifier = Modifier.weight(1f),
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            Text(
-                                text = "Tudo na sua TV,",
-                                color = Color.White,
-                                fontSize = if (isWide) 32.sp else 24.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                lineHeight = if (isWide) 36.sp else 28.sp,
-                            )
-                            Text(
-                                text = "direto na tela inicial.",
-                                color = palette.accent,
-                                fontSize = if (isWide) 32.sp else 24.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                lineHeight = if (isWide) 36.sp else 28.sp,
-                            )
-                            Text(
-                                text = "Canais IPTV com zapping rápido, filmes, séries, rádios, músicas Hi-Fi, busca por voz, USB e seus apps Android reunidos em um só lançador.",
-                                color = Color(0xFFE4E4E7),
-                                fontSize = 13.sp,
-                                lineHeight = 18.sp,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.widthIn(max = 560.dp),
-                            )
-                            Spacer(Modifier.height(4.dp))
+                            Crossfade(targetState = activeSlide, label = "heroCarouselSlide") { slide ->
+                                when (slide) {
+                                    // SLIDE 0: CLIMA AGORA + PREVISÃO PARA A SEMANA
+                                    0 -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        ) {
+                                            Icon(
+                                                imageVector = if (weather?.isDay == false) Icons.Rounded.Cloud else Icons.Rounded.WbSunny,
+                                                contentDescription = null,
+                                                tint = palette.accent,
+                                                modifier = Modifier.size(28.dp),
+                                            )
+                                            Text(
+                                                text = if (weather != null) {
+                                                    "${weather.tempC}°C agora · ${weather.condition}"
+                                                } else {
+                                                    "Carregando clima local..."
+                                                },
+                                                color = Color.White,
+                                                fontSize = if (isWide) 28.sp else 21.sp,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                        Text(
+                                            text = if (weather != null) {
+                                                "${weather.city} · Previsão para os próximos dias"
+                                            } else {
+                                                "Previsão automática da sua região para a semana"
+                                            },
+                                            color = Color(0xFFD4D4D8),
+                                            fontSize = 12.sp,
+                                        )
+                                        if (weather != null && weather.daily.isNotEmpty()) {
+                                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                items(weather.daily.take(6)) { day ->
+                                                    Column(
+                                                        modifier = Modifier
+                                                            .width(86.dp)
+                                                            .clip(RoundedCornerShape(12.dp))
+                                                            .background(Color.White.copy(alpha = 0.10f))
+                                                            .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(12.dp))
+                                                            .padding(horizontal = 8.dp, vertical = 7.dp),
+                                                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                                                    ) {
+                                                        Text(
+                                                            text = day.dayLabel,
+                                                            color = palette.accent,
+                                                            fontSize = 11.sp,
+                                                            fontWeight = FontWeight.Bold,
+                                                            maxLines = 1,
+                                                        )
+                                                        Text(
+                                                            text = "${day.tempMaxC}° / ${day.tempMinC}°",
+                                                            color = Color.White,
+                                                            fontSize = 13.sp,
+                                                            fontWeight = FontWeight.ExtraBold,
+                                                        )
+                                                        Text(
+                                                            text = if (day.precipProb > 0) "${day.precipProb}% chuva" else day.condition,
+                                                            color = Color(0xFFD4D4D8),
+                                                            fontSize = 10.sp,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis,
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    // SLIDE 1: NOTÍCIA EM DESTAQUE
+                                    1 -> {
+                                        val headline = newsHeadlines.getOrNull(newsIndex) ?: newsHeadlines.firstOrNull()
+                                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            ) {
+                                                Icon(
+                                                    Icons.Rounded.Newspaper,
+                                                    contentDescription = null,
+                                                    tint = palette.accent,
+                                                    modifier = Modifier.size(18.dp),
+                                                )
+                                                Text(
+                                                    text = if (headline != null) {
+                                                        "Notícia em destaque · ${headline.source}"
+                                                    } else {
+                                                        "Manchetes em tempo real"
+                                                    },
+                                                    color = palette.accent,
+                                                    fontSize = 12.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                )
+                                            }
+                                            Text(
+                                                text = headline?.title ?: "Atualizando principais manchetes do Brasil e do mundo...",
+                                                color = Color.White,
+                                                fontSize = if (isWide) 24.sp else 18.sp,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                lineHeight = if (isWide) 30.sp else 23.sp,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.widthIn(max = 620.dp),
+                                            )
+                                            if (!headline?.summary.isNullOrBlank()) {
+                                                Text(
+                                                    text = headline!!.summary,
+                                                    color = Color(0xFFD4D4D8),
+                                                    fontSize = 12.sp,
+                                                    lineHeight = 17.sp,
+                                                    maxLines = 2,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.widthIn(max = 600.dp),
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    // SLIDE 2: PLACAR DO SEU TIME
+                                    2 -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
+                                            Icon(
+                                                Icons.Rounded.Star,
+                                                contentDescription = null,
+                                                tint = palette.accent,
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                            Text(
+                                                text = if (favoriteMatch != null) {
+                                                    "Seu time ($favoriteTeam) · ${favoriteMatch.league}"
+                                                } else {
+                                                    "Seu time: $favoriteTeam · Destaque da rodada"
+                                                },
+                                                color = palette.accent,
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.Bold,
+                                            )
+                                        }
+                                        if (highlightedMatch != null) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(14.dp))
+                                                    .background(Color.White.copy(alpha = 0.10f))
+                                                    .clickable { onOpenMatch(highlightedMatch) }
+                                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                            ) {
+                                                Text(
+                                                    text = highlightedMatch.home,
+                                                    color = Color.White,
+                                                    fontSize = if (isWide) 22.sp else 17.sp,
+                                                    fontWeight = FontWeight.ExtraBold,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                                Text(
+                                                    text = "${highlightedMatch.homeScore}  ×  ${highlightedMatch.awayScore}",
+                                                    color = palette.accent,
+                                                    fontSize = if (isWide) 26.sp else 20.sp,
+                                                    fontWeight = FontWeight.Black,
+                                                )
+                                                Text(
+                                                    text = highlightedMatch.away,
+                                                    color = Color.White,
+                                                    fontSize = if (isWide) 22.sp else 17.sp,
+                                                    fontWeight = FontWeight.ExtraBold,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                            }
+                                            Text(
+                                                text = "${highlightedMatch.status} · Toque para abrir estatísticas completas, eventos e escalações",
+                                                color = Color(0xFFD4D4D8),
+                                                fontSize = 12.sp,
+                                            )
+                                        } else {
+                                            Text(
+                                                text = "Sem jogos listados agora para $favoriteTeam",
+                                                color = Color.White,
+                                                fontSize = 20.sp,
+                                                fontWeight = FontWeight.Bold,
+                                            )
+                                            Text(
+                                                text = "Abra o Placar da Bola para acompanhar campeonatos ao vivo e estatísticas.",
+                                                color = Color(0xFFD4D4D8),
+                                                fontSize = 12.sp,
+                                            )
+                                        }
+                                        if (showTeamPicker) {
+                                            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                items(HERO_POPULAR_TEAMS) { club ->
+                                                    val activeClub = club.equals(favoriteTeam, ignoreCase = true)
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .clip(RoundedCornerShape(8.dp))
+                                                            .background(
+                                                                if (activeClub) palette.accent else Color.White.copy(alpha = 0.14f),
+                                                            )
+                                                            .clickable {
+                                                                onSelectFavoriteTeam(club)
+                                                                showTeamPicker = false
+                                                            }
+                                                            .padding(horizontal = 10.dp, vertical = 5.dp),
+                                                    ) {
+                                                        Text(
+                                                            text = club,
+                                                            color = if (activeClub) Color(0xFF080A0C) else Color.White,
+                                                            fontSize = 11.sp,
+                                                            fontWeight = FontWeight.Bold,
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    // SLIDE 3: TV AO VIVO & LAUNCHER
+                                    else -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Text(
+                                            text = "Tudo na sua TV,",
+                                            color = Color.White,
+                                            fontSize = if (isWide) 30.sp else 23.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            lineHeight = if (isWide) 34.sp else 27.sp,
+                                        )
+                                        Text(
+                                            text = "direto na tela inicial.",
+                                            color = palette.accent,
+                                            fontSize = if (isWide) 30.sp else 23.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            lineHeight = if (isWide) 34.sp else 27.sp,
+                                        )
+                                        Text(
+                                            text = "Canais IPTV com guia EPG, filmes, séries, rádios, músicas Hi-Fi, busca por voz e seus apps Android reunidos.",
+                                            color = Color(0xFFE4E4E7),
+                                            fontSize = 13.sp,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.widthIn(max = 560.dp),
+                                        )
+                                    }
+                                }
+                            }
+
+                            Spacer(Modifier.height(2.dp))
                             Row(
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Button(
-                                    onClick = { onOpenTab(AndroidTab.IPTV) },
+                                    onClick = {
+                                        when (activeSlide) {
+                                            2 -> {
+                                                if (highlightedMatch != null) onOpenMatch(highlightedMatch)
+                                                else onOpenTab(AndroidTab.FOOTBALL)
+                                            }
+                                            else -> onOpenTab(AndroidTab.IPTV)
+                                        }
+                                    },
                                     modifier = Modifier.focusRequester(heroCtaFocusRequester),
                                     shape = RoundedCornerShape(12.dp),
                                     colors = ButtonDefaults.buttonColors(
                                         containerColor = palette.accent,
                                         contentColor = if (palette.isLight) Color.White else Color(0xFF080A0C),
                                     ),
-                                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
+                                    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 11.dp),
                                 ) {
-                                    Icon(Icons.Rounded.Tv, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Icon(
+                                        if (activeSlide == 2) Icons.Rounded.SportsSoccer else Icons.Rounded.Tv,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp),
+                                    )
                                     Spacer(Modifier.width(8.dp))
-                                    Text("Assistir TV ao Vivo", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                    Text(
+                                        text = if (activeSlide == 2) "Estatísticas & Placar" else "Assistir TV ao Vivo",
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 13.sp,
+                                    )
                                 }
 
-                                OutlinedButton(
-                                    onClick = onOpenSearch,
-                                    shape = RoundedCornerShape(12.dp),
-                                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                                    colors = ButtonDefaults.outlinedButtonColors(
-                                        containerColor = Color.White.copy(alpha = 0.14f),
-                                        contentColor = Color.White,
-                                    ),
-                                ) {
-                                    Icon(Icons.Rounded.Mic, contentDescription = null, tint = palette.accent, modifier = Modifier.size(17.dp))
-                                    Spacer(Modifier.width(6.dp))
-                                    Text("Buscar / Voz", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                                if (activeSlide == 2) {
+                                    OutlinedButton(
+                                        onClick = { showTeamPicker = !showTeamPicker },
+                                        shape = RoundedCornerShape(12.dp),
+                                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 11.dp),
+                                        colors = ButtonDefaults.outlinedButtonColors(
+                                            containerColor = Color.White.copy(alpha = 0.14f),
+                                            contentColor = Color.White,
+                                        ),
+                                    ) {
+                                        Icon(Icons.Rounded.Star, contentDescription = null, tint = palette.accent, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(
+                                            text = if (showTeamPicker) "Fechar times" else "Trocar time ($favoriteTeam)",
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontSize = 12.sp,
+                                        )
+                                    }
+                                } else if (activeSlide == 1 && newsHeadlines.size > 1) {
+                                    OutlinedButton(
+                                        onClick = { newsIndex = (newsIndex + 1) % newsHeadlines.size },
+                                        shape = RoundedCornerShape(12.dp),
+                                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 11.dp),
+                                        colors = ButtonDefaults.outlinedButtonColors(
+                                            containerColor = Color.White.copy(alpha = 0.14f),
+                                            contentColor = Color.White,
+                                        ),
+                                    ) {
+                                        Text("Próxima notícia", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                                    }
+                                } else {
+                                    OutlinedButton(
+                                        onClick = onOpenSearch,
+                                        shape = RoundedCornerShape(12.dp),
+                                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 11.dp),
+                                        colors = ButtonDefaults.outlinedButtonColors(
+                                            containerColor = Color.White.copy(alpha = 0.14f),
+                                            contentColor = Color.White,
+                                        ),
+                                    ) {
+                                        Icon(Icons.Rounded.Mic, contentDescription = null, tint = palette.accent, modifier = Modifier.size(17.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("Buscar / Voz", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                                    }
                                 }
 
                                 OutlinedButton(
                                     onClick = onRequestDefaultLauncher,
                                     shape = RoundedCornerShape(12.dp),
-                                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 11.dp),
                                     colors = ButtonDefaults.outlinedButtonColors(
                                         containerColor = Color.White.copy(alpha = 0.10f),
                                         contentColor = Color.White,
@@ -690,7 +1056,7 @@ fun TvLauncherHomeScreen(
                                     Text(
                                         text = if (launcherStatus.isDefaultHome) "Launcher Padrão" else "Definir Padrão",
                                         fontWeight = FontWeight.SemiBold,
-                                        fontSize = 13.sp,
+                                        fontSize = 12.sp,
                                     )
                                 }
                             }
@@ -704,7 +1070,7 @@ fun TvLauncherHomeScreen(
                             Spacer(Modifier.width(20.dp))
                             Row(
                                 modifier = Modifier
-                                    .widthIn(min = 240.dp, max = 320.dp)
+                                    .widthIn(min = 240.dp, max = 310.dp)
                                     .clip(RoundedCornerShape(18.dp))
                                     .background(Color(0xC20C0E12))
                                     .border(1.dp, Color.White.copy(alpha = 0.15f), RoundedCornerShape(18.dp))
@@ -715,7 +1081,7 @@ fun TvLauncherHomeScreen(
                             ) {
                                 VinylEmblem(
                                     palette = palette,
-                                    sizeDp = 48,
+                                    sizeDp = 46,
                                     artUri = playback.activeTrack?.artUri,
                                 )
                                 Column(modifier = Modifier.weight(1f)) {
@@ -1239,7 +1605,7 @@ fun TvLauncherHomeScreen(
                                         color = if (focused) palette.accent else palette.text.copy(alpha = 0.08f),
                                         shape = RoundedCornerShape(16.dp),
                                     )
-                                    .clickable { onOpenTab(AndroidTab.FOOTBALL) }
+                                    .clickable { onOpenMatch(m) }
                                     .focusable()
                                     .padding(14.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp),

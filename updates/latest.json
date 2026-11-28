@@ -1,16 +1,14 @@
 {
-  "version": "3.2.0",
-  "releasedAt": "2026-11-28T08:50:25Z",
-  "repository": "kaiaum01/KPlayer-TV",
+  "version": "3.3.0",
+  "releasedAt": "2026-11-28T01:05:00Z",
+  "repository": "",
   "branch": "main",
-  "releasePageUrl": "https://github.com/kaiaum01/KPlayer-TV/releases/tag/v3.2.0",
+  "releasePageUrl": "",
   "notes": [
-    "Assinatura Fixa de Release (Keystore) no CI/CD: Suporte opcional aos secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` e `ANDROID_KEY_PASSWORD` no",
-    "Ícones Reais de Aplicativos & Favoritos Fixáveis: Os aplicativos instalados no Android TV Box exibem seus ícones oficiais nativos e podem ser fixados ou removidos diretamente da te",
-    "Navegação D-Pad 10-Foot Fluida + Teclas Físicas do Controle: Animação suave de escala ao focar cartões no controle remoto, foco inicial no botão principal do Hero e suporte às tecl",
-    "Player de Vídeo & IPTV Pro: Gaveta lateral de Zapping Rápido sem sair da transmissão, barra superior com EPG ao vivo (Agora / A seguir) e progresso, troca instantânea de proporção ",
-    "Continuar Assistindo & Recentes: Novo trilho logo abaixo do Hero com histórico persistido dos últimos canais IPTV, rádios, vídeos e músicas reproduzidos para retomada em 1 clique.",
-    "Busca Global Unificada com Comando de Voz: Pesquise simultaneamente em IPTV, Rádios, Músicas, Vídeos e Aplicativos usando o microfone do controle remoto (`RecognizerIntent` no Andr"
+    "Inicialização prioritária junto com o sistema Android TV (Direct Boot + LOCKED_BOOT_COMPLETED + BOOT_COMPLETED + QUICKBOOT + prioridade 999 no HOME) para abrir antes dos demais aplicativos ao ligar a TV Box.",
+    "Novo rodízio automático no topo da tela inicial alternando entre Clima Agora + Previsão da Semana, Notícias em Destaque, Placar do Seu Time Favorito e TV ao Vivo.",
+    "Placar da Bola turbinado com acesso completo às Estatísticas da Partida (barras comparativas), Eventos/Gols, Escalações, filtro Meu Time, atualização ao vivo automática (45s) e botão Assistir Esportes Ao Vivo.",
+    "Correção na descoberta de canais IPTV (parser nativo do catálogo Saimo + fallback aberto Brasil + carregamento instantâneo sem bloqueio pelo EPG) e correção do workflow GitHub Actions de Auto-Update."
   ],
   "preserveUserPaths": [
     "iptv_usuario/",
@@ -21,12 +19,12 @@
     "favorites.txt"
   ],
   "android": {
-    "filename": "KPlayer-TV-v3.2.0-AndroidTV.apk",
-    "path": "releases/KPlayer-TV-v3.2.0-AndroidTV.apk",
-    "url": "https://github.com/kaiaum01/KPlayer-TV/releases/download/v3.2.0/KPlayer-TV-v3.2.0-AndroidTV.apk",
-    "releaseUrl": "https://github.com/kaiaum01/KPlayer-TV/releases/download/v3.2.0/KPlayer-TV-v3.2.0-AndroidTV.apk",
-    "sha256Url": "https://github.com/kaiaum01/KPlayer-TV/releases/download/v3.2.0/KPlayer-TV-v3.2.0-AndroidTV.apk.sha256",
-    "sha256": "ec5998875e7746e9ac44eebee250f25c23dfaacaef86bc4a7c9e7abd70350bb4",
-    "sizeBytes": 17934438
+    "filename": "KPlayer-TV-v3.3.0-AndroidTV.apk",
+    "path": "releases/KPlayer-TV-v3.3.0-AndroidTV.apk",
+    "url": "",
+    "releaseUrl": "",
+    "sha256Url": "",
+    "sha256": "",
+    "sizeBytes": 0
   }
 }
