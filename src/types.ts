@@ -178,6 +178,8 @@ export interface AppUpdateArtifact {
   filename: string;
   path: string;
   url: string;
+  releaseUrl?: string;
+  sha256Url?: string;
   sha256: string;
   sizeBytes: number;
 }

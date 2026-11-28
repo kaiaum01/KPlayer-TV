@@ -72,6 +72,7 @@ export const TvLauncherHome: React.FC<{
   activeTrack: MediaTrack | null;
   activeRadio: RadioStation | null;
   isAudioPlaying: boolean;
+  launcherModeActive: boolean;
   onNavigate: (target: LauncherTarget) => void;
   onPlayChannel: (ch: IptvChannel) => void;
   onPlayRadio: (st: RadioStation) => void;
@@ -92,6 +93,7 @@ export const TvLauncherHome: React.FC<{
   activeTrack,
   activeRadio,
   isAudioPlaying,
+  launcherModeActive,
   onNavigate,
   onPlayChannel,
   onPlayRadio,
@@ -178,6 +180,14 @@ export const TvLauncherHome: React.FC<{
                 </button>
               </>
             )}
+            {launcherModeActive && (
+              <>
+                <span aria-hidden="true" className="text-zinc-500">·</span>
+                <span className="text-xs font-semibold text-zinc-200">
+                  Modo Lançador Padrão · Barra de status oculta
+                </span>
+              </>
+            )}
           </div>
 
           <button
@@ -222,8 +232,8 @@ export const TvLauncherHome: React.FC<{
                 onClick={onOpenDefaultSetup}
                 className="inline-flex items-center gap-2 px-5 py-3.5 rounded-xl text-sm font-semibold text-white bg-white/12 hover:bg-white/22 backdrop-blur-md transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
               >
-                <Home className="w-4 h-4" />
-                Definir como Launcher Padrão
+                <Home className="w-4 h-4" style={launcherModeActive ? { color: theme.accent } : undefined} />
+                {launcherModeActive ? 'Lançador Padrão Ativo' : 'Definir como Launcher Padrão'}
               </button>
             </div>
           </div>
@@ -604,7 +614,7 @@ export const TvLauncherHome: React.FC<{
         style={{ borderColor: themeHairline(theme), color: theme.muted }}
       >
         <div>
-          KPlayer TV Launcher v3.0.0 · Controle remoto: Setas navegam · OK abre · ESC volta ao Início · / Busca global · S Modo Ambiente
+          KPlayer TV Launcher v3.1.0 · Controle remoto: Setas navegam · OK abre · ESC volta ao Início · / Busca global · S Modo Ambiente
         </div>
         <button
           type="button"

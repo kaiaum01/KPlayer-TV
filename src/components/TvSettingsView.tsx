@@ -3,9 +3,12 @@ import {
   Check,
   Clock,
   Download,
+  EyeOff,
   FileText,
   Globe,
+  Home,
   Lock,
+  Maximize2,
   Monitor,
   Palette,
   RefreshCw,
@@ -37,7 +40,7 @@ const EQ_PRESETS: EqPresetName[] = [
 
 const SLEEP_OPTIONS = [0, 15, 30, 60, 90] as const;
 
-type SettingsTab = 'appearance' | 'audio' | 'screensaver' | 'parental' | 'updates' | 'terms';
+type SettingsTab = 'appearance' | 'launcher' | 'audio' | 'screensaver' | 'parental' | 'updates' | 'terms';
 
 export const TvSettingsView: React.FC<{
   theme: KpTheme;
@@ -50,6 +53,9 @@ export const TvSettingsView: React.FC<{
   screensaverViz: number;
   screensaverClock: boolean;
   adultUnlocked: boolean;
+  launcherModeActive: boolean;
+  homeIntentDetected: boolean;
+  isFullscreen: boolean;
   onSelectTheme: (idx: number) => void;
   onSelectLang: (lang: LanguageCode) => void;
   onToggleUiSfx: () => void;
@@ -60,6 +66,9 @@ export const TvSettingsView: React.FC<{
   onToggleScreensaverClock: () => void;
   onTestScreensaver: () => void;
   onSetAdultUnlocked: (unlocked: boolean) => void;
+  onToggleLauncherMode: (enabled: boolean) => void;
+  onToggleFullscreen: () => void;
+  onOpenDefaultSetup: () => void;
   notify: (msg: string) => void;
 }> = ({
   theme,
@@ -72,6 +81,9 @@ export const TvSettingsView: React.FC<{
   screensaverViz,
   screensaverClock,
   adultUnlocked,
+  launcherModeActive,
+  homeIntentDetected,
+  isFullscreen,
   onSelectTheme,
   onSelectLang,
   onToggleUiSfx,
@@ -82,6 +94,9 @@ export const TvSettingsView: React.FC<{
   onToggleScreensaverClock,
   onTestScreensaver,
   onSetAdultUnlocked,
+  onToggleLauncherMode,
+  onToggleFullscreen,
+  onOpenDefaultSetup,
   notify,
 }) => {
   const [tab, setTab] = useState<SettingsTab>('appearance');
@@ -89,6 +104,9 @@ export const TvSettingsView: React.FC<{
 
   // Android TV Box OTA update state
   const [updateStatus, setUpdateStatus] = useState<AppUpdateStatus | null>(null);
+  const [releaseHistory, setReleaseHistory] = useState<
+    Array<{ version: string; releasedAt?: string; notes?: string[]; apkUrl?: string }>
+  >([]);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [applyingUpdate, setApplyingUpdate] = useState(false);
   const [repoSlug, setRepoSlug] = useState('');
@@ -96,10 +114,19 @@ export const TvSettingsView: React.FC<{
   const checkUpdates = async (force = false) => {
     setCheckingUpdate(true);
     try {
-      const res = await fetch(`/api/update/check${force ? '?refresh=1' : ''}`);
+      const [res, histRes] = await Promise.all([
+        fetch(`/api/update/check${force ? '?refresh=1' : ''}`),
+        fetch('/api/update/history'),
+      ]);
       const data = (await res.json()) as AppUpdateStatus;
       setUpdateStatus(data);
       if (data.repository) setRepoSlug(data.repository);
+      if (histRes.ok) {
+        const hist = (await histRes.json()) as {
+          releases?: Array<{ version: string; releasedAt?: string; notes?: string[]; apkUrl?: string }>;
+        };
+        if (Array.isArray(hist.releases)) setReleaseHistory(hist.releases);
+      }
     } catch {
       notify('Não foi possível consultar atualizações.');
     } finally {
@@ -154,6 +181,7 @@ export const TvSettingsView: React.FC<{
 
   const tabs: Array<{ key: SettingsTab; label: string; icon: React.ReactNode }> = [
     { key: 'appearance', label: 'Aparência e Idioma', icon: <Palette className="w-4 h-4" /> },
+    { key: 'launcher', label: 'Lançador Padrão', icon: <Home className="w-4 h-4" /> },
     { key: 'audio', label: 'Áudio e Timer', icon: <Volume2 className="w-4 h-4" /> },
     { key: 'screensaver', label: 'Modo Ambiente TV', icon: <Monitor className="w-4 h-4" /> },
     { key: 'parental', label: 'Controle Parental', icon: <Lock className="w-4 h-4" /> },
@@ -252,6 +280,87 @@ export const TvSettingsView: React.FC<{
                   );
                 })}
               </div>
+            </div>
+          </div>
+        )}
+
+        {tab === 'launcher' && (
+          <div className="space-y-6 max-w-2xl">
+            <div className="flex items-start gap-4">
+              <div
+                className="w-12 h-12 rounded-xl flex items-center justify-center shrink-0"
+                style={{ backgroundColor: rgbToRgba(theme.accent, 0.14) }}
+              >
+                <Home className="w-6 h-6" style={{ color: theme.accent }} />
+              </div>
+              <div>
+                <h3 className="text-lg font-bold">Lançador Padrão da TV (Home / Launcher Intent)</h3>
+                <p className="text-sm mt-1 leading-relaxed" style={{ color: theme.muted }}>
+                  Quando o KPlayer TV opera como a tela inicial principal (CATEGORY_HOME / RoleManager.ROLE_HOME), a barra de status do sistema é removida automaticamente para experiência 10-foot em tela cheia.
+                </p>
+              </div>
+            </div>
+
+            <div className="p-5 rounded-xl space-y-4" style={tvCardStyle(theme, launcherModeActive)}>
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <div>
+                  <div className="text-sm font-bold flex items-center gap-2">
+                    <EyeOff className="w-4 h-4" style={{ color: theme.accent }} />
+                    {launcherModeActive
+                      ? 'Modo Lançador Padrão Ativo'
+                      : 'Modo Aplicativo Comum'}
+                  </div>
+                  <div className="text-xs mt-1" style={{ color: theme.muted }}>
+                    Origem:{' '}
+                    <strong style={{ color: theme.text }}>
+                      {homeIntentDetected ? 'Home Intent (CATEGORY_HOME)' : 'Abertura direta'}
+                    </strong>
+                    {' · '}Barra de status:{' '}
+                    <strong style={{ color: launcherModeActive ? theme.accent : theme.text }}>
+                      {launcherModeActive ? 'Oculta (Modo Imersivo)' : 'Visível'}
+                    </strong>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => onToggleLauncherMode(!launcherModeActive)}
+                  className="px-5 py-2.5 rounded-xl text-sm font-bold whitespace-nowrap"
+                  style={{
+                    backgroundColor: launcherModeActive ? theme.elevated : theme.accent,
+                    color: launcherModeActive
+                      ? theme.text
+                      : theme.isLight
+                      ? '#ffffff'
+                      : '#080a0c',
+                    border: launcherModeActive ? `1px solid ${themeHairline(theme, true)}` : 'none',
+                  }}
+                >
+                  {launcherModeActive ? 'Mostrar Barra de Status' : 'Ativar Modo Lançador'}
+                </button>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3 pt-2">
+              <button
+                type="button"
+                onClick={onToggleFullscreen}
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold whitespace-nowrap"
+                style={tvCardStyle(theme, isFullscreen)}
+              >
+                <Maximize2 className="w-4 h-4" style={{ color: theme.accent }} />
+                {isFullscreen ? 'Sair da Tela Cheia' : 'Entrar em Tela Cheia'}
+              </button>
+
+              <button
+                type="button"
+                onClick={onOpenDefaultSetup}
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold whitespace-nowrap"
+                style={tvCardStyle(theme, false)}
+              >
+                <Home className="w-4 h-4" style={{ color: theme.accent }} />
+                Guia de Ativação no Android TV / ADB
+              </button>
             </div>
           </div>
         )}
@@ -479,10 +588,10 @@ export const TvSettingsView: React.FC<{
           <div className="space-y-6 max-w-2xl">
             <div className="flex items-start justify-between gap-4">
               <div>
-                <h3 className="text-lg font-bold">Atualizações do KPlayer TV (Android TV Box)</h3>
+                <h3 className="text-lg font-bold">Auto-Update do KPlayer TV (Android TV Box)</h3>
                 <p className="text-sm mt-1" style={{ color: theme.muted }}>
-                  Versão instalada: <strong className="tabular-nums">v{updateStatus?.currentVersion || '3.0.0'}</strong>
-                  {' · '}Canal oficial APK Android TV Box (Leanback)
+                  Versão instalada: <strong className="tabular-nums">v{updateStatus?.currentVersion || '3.1.0'}</strong>
+                  {' · '}Canal oficial GitHub Releases & Updater (<span className="font-mono">updates/latest.json</span>)
                 </p>
               </div>
               <button
@@ -505,7 +614,7 @@ export const TvSettingsView: React.FC<{
                       : `Você já está na versão v${updateStatus.currentVersion}`}
                   </span>
                   <span className="text-xs tabular-nums" style={{ color: theme.muted }}>
-                    {updateStatus.releasedAt || 'Build atual'}
+                    {updateStatus.releasedAt ? updateStatus.releasedAt.slice(0, 10) : 'Build atual'}
                   </span>
                 </div>
 
@@ -522,7 +631,7 @@ export const TvSettingsView: React.FC<{
                     type="button"
                     disabled={applyingUpdate}
                     onClick={() => void handleApplyUpdate(false)}
-                    className="px-4 py-2 rounded-lg text-sm font-bold"
+                    className="px-4 py-2 rounded-lg text-sm font-bold whitespace-nowrap"
                     style={{
                       backgroundColor: theme.accent,
                       color: theme.isLight ? '#ffffff' : '#080a0c',
@@ -534,13 +643,26 @@ export const TvSettingsView: React.FC<{
                       ? 'Preparar atualização APK'
                       : 'Limpar caches e sincronizar'}
                   </button>
+
+                  {(updateStatus.android?.url || updateStatus.android?.releaseUrl) && (
+                    <a
+                      href={String(updateStatus.android.url || updateStatus.android.releaseUrl)}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold whitespace-nowrap"
+                      style={tvCardStyle(theme, false)}
+                    >
+                      <Download className="w-4 h-4" style={{ color: theme.accent }} />
+                      Baixar APK v{updateStatus.latestVersion}
+                    </a>
+                  )}
                 </div>
               </div>
             )}
 
             <form onSubmit={handleSaveRepo} className="space-y-2.5 pt-4 border-t" style={{ borderColor: themeHairline(theme) }}>
               <label className="text-sm font-semibold block">
-                Repositório GitHub de Releases (opcional)
+                Repositório GitHub de Releases & Updater
               </label>
               <div className="flex gap-2">
                 <input
@@ -563,7 +685,44 @@ export const TvSettingsView: React.FC<{
                   Salvar fonte
                 </button>
               </div>
+              <p className="text-xs" style={{ color: theme.muted }}>
+                Ao enviar para o GitHub, o workflow <span className="font-mono">.github/workflows/auto-update.yml</span> compila o APK, cria a GitHub Release e atualiza <span className="font-mono">updates/latest.json</span> automaticamente.
+              </p>
             </form>
+
+            {releaseHistory.length > 0 && (
+              <div className="space-y-3 pt-4 border-t" style={{ borderColor: themeHairline(theme) }}>
+                <div className="text-sm font-bold">Histórico de Releases no Updater</div>
+                <div className="space-y-2.5">
+                  {releaseHistory.map((rel) => (
+                    <div
+                      key={rel.version}
+                      className="p-4 rounded-xl space-y-1.5"
+                      style={{
+                        backgroundColor: theme.elevated,
+                        border: `1px solid ${themeHairline(theme)}`,
+                      }}
+                    >
+                      <div className="flex items-center justify-between gap-3">
+                        <span className="text-sm font-bold tabular-nums" style={{ color: theme.accent }}>
+                          v{rel.version}
+                        </span>
+                        <span className="text-xs tabular-nums" style={{ color: theme.muted }}>
+                          {rel.releasedAt ? rel.releasedAt.slice(0, 10) : 'Publicado'}
+                        </span>
+                      </div>
+                      {Array.isArray(rel.notes) && rel.notes.length > 0 && (
+                        <ul className="space-y-0.5 text-xs" style={{ color: theme.muted }}>
+                          {rel.notes.map((line, i) => (
+                            <li key={i}>· {line}</li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         )}
 

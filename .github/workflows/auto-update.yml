@@ -1,0 +1,104 @@
+name: Publicar Release Android TV & Auto-Updater
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    tags:
+      - 'v*'
+    paths:
+      - 'android/**'
+      - 'package.json'
+      - 'releases/RELEASE_NOTES.md'
+      - 'tools/publish_update_manifest.py'
+      - '.github/workflows/auto-update.yml'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: kplayer-tv-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-and-publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repositório
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Configurar Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Configurar Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+
+      - name: Ler versão do KPlayer TV
+        id: meta
+        run: |
+          VERSION="$(grep -oE 'versionName\s*=\s*"[0-9]+\.[0-9]+\.[0-9]+"' android/app/build.gradle.kts | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -n 1)"
+          VERSION="${VERSION:-3.1.0}"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "tag=v${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "Versão detectada: v${VERSION} | Repo: ${{ github.repository }}"
+
+      - name: Compilar APK KPlayer TV com repositório Auto-Update embutido
+        working-directory: android
+        run: |
+          gradle assembleRelease \
+            -PKPLAYER_UPDATE_REPO="${{ github.repository }}" \
+            -PKPLAYER_UPDATE_BRANCH="main" \
+            --no-daemon --stacktrace
+
+      - name: Empacotar APK e gerar SHA-256
+        run: |
+          mkdir -p releases
+          VERSION="${{ steps.meta.outputs.version }}"
+          APK_SRC="android/app/build/outputs/apk/release/app-release.apk"
+          APK_DST="releases/KPlayer-TV-v${VERSION}-AndroidTV.apk"
+          cp "$APK_SRC" "$APK_DST"
+          (cd releases && sha256sum "KPlayer-TV-v${VERSION}-AndroidTV.apk" > "KPlayer-TV-v${VERSION}-AndroidTV.apk.sha256")
+          ls -lh "$APK_DST" "${APK_DST}.sha256"
+
+      - name: Atualizar canal do Auto-Updater (updates/latest.json e updates/history.json)
+        run: |
+          python3 tools/publish_update_manifest.py \
+            --version "${{ steps.meta.outputs.version }}" \
+            --repo "${{ github.repository }}" \
+            --branch "main" \
+            --apk "releases/KPlayer-TV-v${{ steps.meta.outputs.version }}-AndroidTV.apk" \
+            --notes-file "releases/RELEASE_NOTES.md"
+
+      - name: Publicar GitHub Release com APK + SHA-256
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: KPlayer TV ${{ steps.meta.outputs.tag }} (Android TV Box Launcher)
+          body_path: releases/RELEASE_NOTES.md
+          draft: false
+          prerelease: false
+          make_latest: true
+          files: |
+            releases/KPlayer-TV-v${{ steps.meta.outputs.version }}-AndroidTV.apk
+            releases/KPlayer-TV-v${{ steps.meta.outputs.version }}-AndroidTV.apk.sha256
+
+      - name: Publicar manifestos no canal updates/ do repositório
+        if: github.ref == 'refs/heads/main'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add updates/latest.json updates/history.json
+          if ! git diff --cached --quiet; then
+            git commit -m "chore(updater): publicar KPlayer TV ${{ steps.meta.outputs.tag }} [skip ci]"
+            git push origin HEAD:main
+          else
+            echo "Manifestos de update já estão sincronizados."
+          fi

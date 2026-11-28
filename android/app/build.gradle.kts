@@ -12,8 +12,17 @@ android {
         applicationId = "io.kplayer.android"
         minSdk = 26
         targetSdk = 35
-        versionCode = 300
-        versionName = "3.0.0"
+        versionCode = 310
+        versionName = "3.1.0"
+
+        val updateRepo = (project.findProperty("KPLAYER_UPDATE_REPO") as String? ?: "")
+            .trim()
+            .replace("\"", "")
+        val updateBranch = (project.findProperty("KPLAYER_UPDATE_BRANCH") as String? ?: "main")
+            .trim()
+            .replace("\"", "")
+        buildConfigField("String", "DEFAULT_UPDATE_REPO", "\"$updateRepo\"")
+        buildConfigField("String", "UPDATE_BRANCH", "\"$updateBranch\"")
 
         vectorDrawables {
             useSupportLibrary = true

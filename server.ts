@@ -2345,7 +2345,7 @@ async function createServer() {
     } catch {
       // Fallback below
     }
-    return '3.0.0';
+    return '3.1.0';
   }
 
   async function readLocalUpdateManifest(): Promise<Record<string, unknown> | null> {

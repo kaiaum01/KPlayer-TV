@@ -50,6 +50,7 @@ import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.SportsSoccer
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material3.Button
@@ -58,6 +59,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
@@ -85,9 +87,11 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import coil.compose.AsyncImage
 import io.kplayer.android.data.AndroidTab
+import io.kplayer.android.data.AppUpdateInfo
 import io.kplayer.android.data.AudioTrack
 import io.kplayer.android.data.EqPreset
 import io.kplayer.android.data.FootballMatch
+import io.kplayer.android.data.InstalledTvApp
 import io.kplayer.android.data.IptvCategory
 import io.kplayer.android.data.IptvChannel
 import io.kplayer.android.data.IptvSource
@@ -95,6 +99,7 @@ import io.kplayer.android.data.KPLAYER_TERMS_PAGES
 import io.kplayer.android.data.RadioStation
 import io.kplayer.android.data.RepeatMode
 import io.kplayer.android.data.VideoItem
+import io.kplayer.android.launcher.LauncherStatus
 import io.kplayer.android.player.PlaybackUiState
 import io.kplayer.android.theme.KPLAYER_THEMES
 import io.kplayer.android.theme.KPlayerThemePalette
@@ -270,6 +275,8 @@ fun HomePortraitScreen(
     audioTracks: List<AudioTrack>,
     videos: List<VideoItem>,
     matches: List<FootballMatch>,
+    installedApps: List<InstalledTvApp> = emptyList(),
+    launcherStatus: LauncherStatus = LauncherStatus(),
     isWide: Boolean = false,
     deviceProfile: String = "Adaptativo",
     onOpenTab: (AndroidTab) -> Unit,
@@ -278,6 +285,8 @@ fun HomePortraitScreen(
     onOpenNowPlaying: () -> Unit,
     onPlayTrack: (AudioTrack) -> Unit,
     onPlayVideo: (VideoItem) -> Unit,
+    onLaunchApp: (String) -> Unit = {},
+    onRequestDefaultLauncher: () -> Unit = {},
 ) {
     LazyColumn(
         modifier = Modifier
@@ -299,26 +308,43 @@ fun HomePortraitScreen(
             ) {
                 Column {
                     Text(
-                        text = "KPlayer",
+                        text = "KPlayer TV",
                         color = palette.text,
                         fontSize = if (isWide) 28.sp else 26.sp,
                         fontWeight = FontWeight.ExtraBold,
                     )
                     Text(
-                        text = "Android $deviceProfile · v2.0.3",
+                        text = if (launcherStatus.isLauncherModeActive) {
+                            "$deviceProfile · Barra de status oculta · v3.0.0"
+                        } else {
+                            "Android $deviceProfile · v3.0.0"
+                        },
                         color = palette.muted,
                         fontSize = 12.sp,
                     )
                 }
-                if (!isWide) {
-                    IconButton(
-                        onClick = onOpenSettings,
-                        modifier = Modifier
-                            .size(44.dp)
-                            .clip(CircleShape)
-                            .background(palette.panel),
-                    ) {
-                        Icon(Icons.Rounded.Settings, contentDescription = "Opções", tint = palette.text)
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (!launcherStatus.isDefaultHome) {
+                        OutlinedButton(
+                            onClick = onRequestDefaultLauncher,
+                            shape = RoundedCornerShape(12.dp),
+                        ) {
+                            Text("Definir como Launcher", color = palette.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    if (!isWide) {
+                        IconButton(
+                            onClick = onOpenSettings,
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(CircleShape)
+                                .background(palette.panel),
+                        ) {
+                            Icon(Icons.Rounded.Settings, contentDescription = "Opções", tint = palette.text)
+                        }
                     }
                 }
             }
@@ -479,6 +505,65 @@ fun HomePortraitScreen(
                         modifier = Modifier.fillMaxWidth(),
                         onClick = { onOpenTab(AndroidTab.FOOTBALL) },
                     )
+                }
+            }
+        }
+
+        if (installedApps.isNotEmpty()) {
+            item {
+                Text(
+                    text = "Apps instalados no TV Box",
+                    color = palette.text,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+            item {
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    items(installedApps.take(16), key = { it.packageName }) { app ->
+                        Column(
+                            modifier = Modifier
+                                .width(136.dp)
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(palette.panel)
+                                .border(1.dp, palette.text.copy(alpha = 0.08f), RoundedCornerShape(16.dp))
+                                .clickable { onLaunchApp(app.packageName) }
+                                .padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(palette.accent.copy(alpha = 0.18f)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = app.label.take(2).uppercase(),
+                                    color = palette.accent,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = 13.sp,
+                                )
+                            }
+                            Text(
+                                text = app.label,
+                                color = palette.text,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 13.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = if (app.isLeanback) "Android TV" else "App Android",
+                                color = palette.muted,
+                                fontSize = 11.sp,
+                                maxLines = 1,
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -1727,10 +1812,26 @@ fun FootballPortraitScreen(
 fun SettingsAndTermsSheet(
     palette: KPlayerThemePalette,
     themeIndex: Int,
+    wallpaperIndex: Int = 0,
     isWide: Boolean = false,
+    launcherStatus: LauncherStatus = LauncherStatus(),
+    updateInfo: AppUpdateInfo? = null,
+    updateRepo: String = "",
+    updateChecking: Boolean = false,
+    updateDownloading: Boolean = false,
+    updateDownloadProgress: Float = 0f,
+    updateStatusMessage: String = "",
     onSelectTheme: (Int) -> Unit,
+    onSelectWallpaper: (Int) -> Unit = {},
+    onRequestDefaultLauncher: () -> Unit = {},
+    onToggleForceImmersive: (Boolean) -> Unit = {},
+    onSaveUpdateRepo: (String) -> Unit = {},
+    onCheckUpdates: () -> Unit = {},
+    onDownloadAndInstallUpdate: () -> Unit = {},
     onClose: () -> Unit,
 ) {
+    var repoInput by remember(updateRepo) { mutableStateOf(updateRepo) }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -1739,9 +1840,9 @@ fun SettingsAndTermsSheet(
     ) {
         LazyColumn(
             modifier = Modifier
-                .widthIn(max = if (isWide) 760.dp else 1000.dp)
+                .widthIn(max = if (isWide) 820.dp else 1000.dp)
                 .fillMaxSize()
-                .padding(horizontal = if (isWide) 24.dp else 18.dp),
+                .padding(horizontal = if (isWide) 28.dp else 18.dp),
             contentPadding = PaddingValues(top = 14.dp, bottom = 36.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
@@ -1750,9 +1851,232 @@ fun SettingsAndTermsSheet(
                     IconButton(onClick = onClose) {
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Voltar", tint = palette.text)
                     }
-                    Text("Opções & Termos", color = palette.text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    Text("Ajustes · Launcher Padrão & Auto-Update", color = palette.text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 }
             }
+
+            // 1. Default TV Launcher (Home Intent) Card
+            item {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(palette.panel)
+                        .border(1.dp, palette.accent.copy(alpha = 0.25f), RoundedCornerShape(18.dp))
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Text(
+                        text = "Lançador Padrão da TV (Home Intent)",
+                        color = palette.text,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 15.sp,
+                    )
+                    Text(
+                        text = when {
+                            launcherStatus.isDefaultHome ->
+                                "Ativo como Lançador Padrão do Android TV. A barra de status e a barra de navegação do sistema permanecem ocultas automaticamente."
+                            launcherStatus.launchedAsHomeIntent ->
+                                "Aberto pelo botão Home em modo imersivo. Defina como padrão para iniciar sempre no KPlayer TV."
+                            else ->
+                                "Atualmente em modo aplicativo (${launcherStatus.currentHomePackage ?: "outro launcher"}). Defina o KPlayer TV como Home padrão para ocultar a barra de status."
+                        },
+                        color = palette.muted,
+                        fontSize = 13.sp,
+                        lineHeight = 19.sp,
+                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Button(
+                            onClick = onRequestDefaultLauncher,
+                            colors = ButtonDefaults.buttonColors(containerColor = palette.accent),
+                            shape = RoundedCornerShape(12.dp),
+                        ) {
+                            Text(
+                                text = if (launcherStatus.isDefaultHome) "Trocar App de Início" else "Definir como Lançador Padrão",
+                                color = palette.bg,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp,
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = { onToggleForceImmersive(!launcherStatus.forceImmersiveLauncher) },
+                            shape = RoundedCornerShape(12.dp),
+                        ) {
+                            Text(
+                                text = if (launcherStatus.forceImmersiveLauncher) "Barra oculta: Forçada" else "Ocultar barra sempre",
+                                color = palette.text,
+                                fontSize = 13.sp,
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 2. Native Android TV Box Auto-Update (GitHub Releases & Updater Manifest)
+            item {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(palette.panel)
+                        .border(
+                            width = 1.dp,
+                            color = if (updateInfo?.updateAvailable == true) palette.accent else palette.text.copy(alpha = 0.12f),
+                            shape = RoundedCornerShape(18.dp),
+                        )
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Icon(Icons.Rounded.SystemUpdate, contentDescription = null, tint = palette.accent)
+                            Column {
+                                Text("Auto-Update (GitHub Releases & Updater)", color = palette.text, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                                Text(
+                                    text = "Instalada: v${updateInfo?.currentVersion ?: "3.1.0"} · Mais recente: v${updateInfo?.latestVersion ?: "3.1.0"}",
+                                    color = palette.muted,
+                                    fontSize = 12.sp,
+                                )
+                            }
+                        }
+                        OutlinedButton(
+                            onClick = onCheckUpdates,
+                            enabled = !updateChecking && !updateDownloading,
+                            shape = RoundedCornerShape(10.dp),
+                        ) {
+                            Text(if (updateChecking) "Verificando..." else "Verificar", color = palette.text, fontSize = 12.sp)
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        OutlinedTextField(
+                            value = repoInput,
+                            onValueChange = { repoInput = it },
+                            label = { Text("Repositório GitHub (usuario/repositorio)") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Button(
+                            onClick = { onSaveUpdateRepo(repoInput) },
+                            enabled = !updateChecking && !updateDownloading,
+                            colors = ButtonDefaults.buttonColors(containerColor = palette.elevated),
+                            shape = RoundedCornerShape(12.dp),
+                        ) {
+                            Text("Salvar", color = palette.text, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                        }
+                    }
+
+                    if (updateDownloading) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            LinearProgressIndicator(
+                                progress = { updateDownloadProgress.coerceIn(0f, 1f) },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(8.dp)
+                                    .clip(CircleShape),
+                                color = palette.accent,
+                                trackColor = palette.elevated,
+                            )
+                            Text(
+                                text = "Baixando e validando SHA-256... ${(updateDownloadProgress * 100).toInt()}%",
+                                color = palette.accent,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    }
+
+                    if (updateStatusMessage.isNotBlank()) {
+                        Text(updateStatusMessage, color = palette.accent, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                    } else if (updateInfo?.errorMessage?.isNotBlank() == true) {
+                        Text(updateInfo.errorMessage, color = palette.muted, fontSize = 12.sp)
+                    }
+
+                    if (updateInfo != null && updateInfo.notes.isNotEmpty()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            updateInfo.notes.forEach { note ->
+                                Text("· $note", color = palette.muted, fontSize = 12.sp, lineHeight = 17.sp)
+                            }
+                        }
+                    }
+
+                    if (updateInfo?.updateAvailable == true || (updateInfo != null && updateInfo.apkUrl.isNotBlank())) {
+                        Button(
+                            onClick = onDownloadAndInstallUpdate,
+                            enabled = !updateDownloading,
+                            colors = ButtonDefaults.buttonColors(containerColor = palette.accent),
+                            shape = RoundedCornerShape(12.dp),
+                        ) {
+                            Text(
+                                text = if (updateInfo.updateAvailable) {
+                                    "Baixar e Instalar v${updateInfo.latestVersion} (APK)"
+                                } else {
+                                    "Reinstalar v${updateInfo.latestVersion} (APK)"
+                                },
+                                color = palette.bg,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp,
+                            )
+                        }
+                    }
+
+                    if (updateInfo != null && updateInfo.history.isNotEmpty()) {
+                        HorizontalDivider(color = palette.text.copy(alpha = 0.08f))
+                        Text("Histórico de Releases no Updater", color = palette.text, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                        updateInfo.history.take(3).forEach { rel ->
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text("v${rel.version}", color = palette.accent, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                rel.notes.take(2).forEach { n ->
+                                    Text("· $n", color = palette.muted, fontSize = 11.sp)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 3. Wallpapers & Themes
+            item {
+                Text("Papel de Parede da Tela Inicial", color = palette.text, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    TV_WALLPAPERS.forEachIndexed { idx, wp ->
+                        val active = idx == wallpaperIndex
+                        OutlinedButton(
+                            onClick = { onSelectWallpaper(idx) },
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = if (active) palette.accent.copy(alpha = 0.18f) else palette.panel,
+                            ),
+                        ) {
+                            Text(
+                                text = wp.label,
+                                color = if (active) palette.accent else palette.text,
+                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                fontSize = 12.sp,
+                            )
+                        }
+                    }
+                }
+            }
+
             item {
                 Text("7 Temas de Cores", color = palette.text, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                 Spacer(Modifier.height(10.dp))
@@ -1843,8 +2167,8 @@ fun AdaptiveNavRail(
             if (expanded) {
                 Spacer(Modifier.width(10.dp))
                 Column {
-                    Text("KPlayer", color = palette.text, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
-                    Text("v2.0.3", color = palette.accent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                    Text("KPlayer TV", color = palette.text, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
+                    Text("v3.0.0", color = palette.accent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         }

@@ -12,6 +12,7 @@ import {
   SkipBack,
   SkipForward,
   Upload,
+  Wifi,
 } from 'lucide-react';
 import { KP_THEMES } from './themes';
 import type {
@@ -123,6 +124,28 @@ function writeStored<T>(key: string, value: T): void {
   }
 }
 
+function detectHomeIntentFromEnvironment(): boolean {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    if (
+      params.get('home') === '1' ||
+      params.get('launcher') === '1' ||
+      params.get('mode') === 'launcher'
+    ) {
+      return true;
+    }
+    if (
+      window.matchMedia?.('(display-mode: standalone)').matches ||
+      window.matchMedia?.('(display-mode: fullscreen)').matches
+    ) {
+      return true;
+    }
+  } catch {
+    // ignore restricted environment
+  }
+  return false;
+}
+
 const EQ_GAINS: Record<EqPresetName, [number, number, number]> = {
   Desativada: [0, 0, 0],
   Flat: [0, 0, 0],
@@ -189,6 +212,17 @@ export function App() {
   );
   const [pinnedApps, setPinnedApps] = useState<PinnedTvApp[]>(() =>
     readStored<PinnedTvApp[]>('pinnedApps', DEFAULT_PINNED_APPS)
+  );
+
+  // Default Launcher (Home/Launcher Intent) detection & immersive status bar hiding
+  const [homeIntentDetected] = useState<boolean>(() => detectHomeIntentFromEnvironment());
+  const [launcherModeActive, setLauncherModeActive] = useState<boolean>(() => {
+    const stored = readStored<boolean | null>('defaultLauncherMode', null);
+    if (stored !== null) return stored;
+    return detectHomeIntentFromEnvironment();
+  });
+  const [isFullscreen, setIsFullscreen] = useState<boolean>(() =>
+    typeof document !== 'undefined' ? Boolean(document.fullscreenElement) : false
   );
 
   // Navigation & overlays
@@ -285,6 +319,52 @@ export function App() {
   useEffect(() => writeStored('pinnedApps', pinnedApps), [pinnedApps]);
   useEffect(() => writeStored('favTracks', Array.from(favoriteTrackIds)), [favoriteTrackIds]);
   useEffect(() => writeStored('favRadios', favoriteRadios), [favoriteRadios]);
+  useEffect(() => writeStored('defaultLauncherMode', launcherModeActive), [launcherModeActive]);
+
+  useEffect(() => {
+    const onFsChange = () => setIsFullscreen(Boolean(document.fullscreenElement));
+    document.addEventListener('fullscreenchange', onFsChange);
+    return () => document.removeEventListener('fullscreenchange', onFsChange);
+  }, []);
+
+  const toggleFullscreen = useCallback(() => {
+    try {
+      if (document.fullscreenElement) {
+        void document.exitFullscreen?.().catch(() => {});
+      } else {
+        void document.documentElement.requestFullscreen?.().catch(() => {});
+      }
+    } catch {
+      // ignore if restricted by iframe
+    }
+  }, []);
+
+  const handleToggleLauncherMode = useCallback(
+    (enabled: boolean) => {
+      setLauncherModeActive(enabled);
+      playUiSfx('confirm');
+      if (enabled) {
+        try {
+          if (!document.fullscreenElement) {
+            void document.documentElement.requestFullscreen?.().catch(() => {});
+          }
+        } catch {
+          // ignore fullscreen restriction
+        }
+        notify('Modo Lançador Padrão ativado: barra de status do sistema removida.');
+      } else {
+        try {
+          if (document.fullscreenElement) {
+            void document.exitFullscreen?.().catch(() => {});
+          }
+        } catch {
+          // ignore
+        }
+        notify('Modo aplicativo restaurado: barra de status do sistema visível.');
+      }
+    },
+    [notify]
+  );
 
   // Sleep Timer
   useEffect(() => {
@@ -763,6 +843,16 @@ export function App() {
 
       if (inInput) return;
 
+      if (e.key === 'Home') {
+        e.preventDefault();
+        setSearchOpen(false);
+        setDefaultSetupOpen(false);
+        setPendingNoticeTarget(null);
+        setSection('home');
+        playUiSfx('move');
+        return;
+      }
+
       if (e.key === '/') {
         e.preventDefault();
         setSearchOpen(true);
@@ -870,6 +960,38 @@ export function App() {
         className="hidden"
         onChange={handleVideoFilesSelected}
       />
+
+      {/* ANDROID SYSTEM STATUS BAR — Automatically removed when Default Launcher Mode is active */}
+      {!launcherModeActive && (
+        <div
+          className="relative z-30 h-7 px-6 lg:px-10 flex items-center justify-between gap-4 text-[11px] font-medium border-b shrink-0"
+          style={{
+            backgroundColor: '#050608',
+            color: '#a1a1aa',
+            borderColor: 'rgba(255, 255, 255, 0.08)',
+          }}
+        >
+          <div className="flex items-center gap-2 min-w-0 truncate">
+            <span className="text-zinc-300 font-semibold whitespace-nowrap">Android TV</span>
+            <span aria-hidden="true">·</span>
+            <span className="truncate">Barra de status do sistema (Modo Aplicativo)</span>
+          </div>
+          <div className="flex items-center gap-3 shrink-0">
+            <span className="hidden sm:inline-flex items-center gap-1 text-zinc-400">
+              <Wifi className="w-3 h-3" />
+              Conectado
+            </span>
+            <button
+              type="button"
+              onClick={() => handleToggleLauncherMode(true)}
+              className="font-semibold hover:underline whitespace-nowrap"
+              style={{ color: theme.accent }}
+            >
+              Ativar Modo Lançador (ocultar barra)
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* TOP ANDROID TV OS LAUNCHER BAR (Clean Single-Row 3-Zone Contract) */}
       <header
@@ -1045,6 +1167,7 @@ export function App() {
             activeTrack={activeTrack}
             activeRadio={activeRadio}
             isAudioPlaying={isAudioPlaying}
+            launcherModeActive={launcherModeActive}
             onNavigate={handleLauncherNavigate}
             onPlayChannel={(ch) => handlePlayIptvChannel(ch, 'Canais ao Vivo')}
             onPlayRadio={playRadioStation}
@@ -1327,6 +1450,9 @@ export function App() {
             screensaverViz={screensaverViz}
             screensaverClock={screensaverClock}
             adultUnlocked={adultUnlocked}
+            launcherModeActive={launcherModeActive}
+            homeIntentDetected={homeIntentDetected}
+            isFullscreen={isFullscreen}
             onSelectTheme={setThemeIdx}
             onSelectLang={setLang}
             onToggleUiSfx={() => setUiSfx((v) => !v)}
@@ -1337,6 +1463,9 @@ export function App() {
             onToggleScreensaverClock={() => setScreensaverClock((v) => !v)}
             onTestScreensaver={() => setScreensaverActive(true)}
             onSetAdultUnlocked={setAdultUnlocked}
+            onToggleLauncherMode={handleToggleLauncherMode}
+            onToggleFullscreen={toggleFullscreen}
+            onOpenDefaultSetup={() => setDefaultSetupOpen(true)}
             notify={notify}
           />
         )}
@@ -1449,6 +1578,11 @@ export function App() {
       {defaultSetupOpen && (
         <TvDefaultLauncherModal
           theme={theme}
+          launcherModeActive={launcherModeActive}
+          homeIntentDetected={homeIntentDetected}
+          isFullscreen={isFullscreen}
+          onToggleLauncherMode={handleToggleLauncherMode}
+          onToggleFullscreen={toggleFullscreen}
           onClose={() => setDefaultSetupOpen(false)}
           notify={notify}
         />

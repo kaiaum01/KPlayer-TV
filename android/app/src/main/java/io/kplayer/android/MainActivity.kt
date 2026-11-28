@@ -1,9 +1,11 @@
 package io.kplayer.android
 
 import android.Manifest
+import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
@@ -14,7 +16,6 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -32,6 +33,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -46,8 +48,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.kplayer.android.data.AndroidTab
+import io.kplayer.android.data.AppUpdateInfo
 import io.kplayer.android.data.AudioTrack
 import io.kplayer.android.data.FootballMatch
+import io.kplayer.android.data.InstalledAppsRepository
+import io.kplayer.android.data.InstalledTvApp
 import io.kplayer.android.data.IptvCategory
 import io.kplayer.android.data.IptvChannel
 import io.kplayer.android.data.IptvSource
@@ -55,21 +60,27 @@ import io.kplayer.android.data.MediaScanner
 import io.kplayer.android.data.NetworkRepository
 import io.kplayer.android.data.RadioStation
 import io.kplayer.android.data.VideoItem
+import io.kplayer.android.launcher.DefaultLauncherManager
+import io.kplayer.android.launcher.LauncherStatus
 import io.kplayer.android.player.KPlayerEngine
 import io.kplayer.android.theme.KPLAYER_THEMES
 import io.kplayer.android.theme.KPlayerAndroidTheme
-import io.kplayer.android.ui.AdaptiveNavRail
-import io.kplayer.android.ui.BottomNavBar
 import io.kplayer.android.ui.FootballPortraitScreen
 import io.kplayer.android.ui.FullNowPlayingSheet
-import io.kplayer.android.ui.HomePortraitScreen
 import io.kplayer.android.ui.IptvPortraitScreen
 import io.kplayer.android.ui.MusicLibraryPortraitScreen
 import io.kplayer.android.ui.RadioPortraitScreen
 import io.kplayer.android.ui.SettingsAndTermsSheet
+import io.kplayer.android.ui.TV_WALLPAPERS
 import io.kplayer.android.ui.TransparencyNoticeScreen
+import io.kplayer.android.ui.TvAmbientWallpaperBackdrop
+import io.kplayer.android.ui.TvAppsGridScreen
+import io.kplayer.android.ui.TvLauncherHomeScreen
+import io.kplayer.android.ui.TvTopLauncherBar
 import io.kplayer.android.ui.VideoAndIptvPlayerOverlay
 import io.kplayer.android.ui.VinylEmblem
+import io.kplayer.android.updater.ApkDownloadResult
+import io.kplayer.android.updater.AutoUpdater
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -78,11 +89,40 @@ import kotlinx.coroutines.withContext
 class MainActivity : ComponentActivity() {
     private lateinit var engine: KPlayerEngine
     private var onPermissionRefresh: (() -> Unit)? = null
+    private var onHomeKeyPressed: (() -> Unit)? = null
+
+    private var launcherStatusState by mutableStateOf(LauncherStatus())
+    private var forceImmersiveState by mutableStateOf(false)
 
     private val permissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
     ) {
         onPermissionRefresh?.invoke()
+    }
+
+    private val defaultHomeRoleLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) {
+        refreshLauncherStatus(intent)
+    }
+
+    private fun refreshLauncherStatus(currentIntent: Intent?) {
+        val status = DefaultLauncherManager.detectStatus(
+            context = this,
+            intent = currentIntent,
+            forceImmersiveLauncher = forceImmersiveState,
+        )
+        launcherStatusState = status
+        DefaultLauncherManager.applySystemBarsForLauncherMode(window, status.isLauncherModeActive)
+    }
+
+    private fun requestSetAsDefaultHomeLauncher() {
+        val reqIntent = DefaultLauncherManager.createRequestDefaultHomeIntent(this)
+        runCatching {
+            defaultHomeRoleLauncher.launch(reqIntent)
+        }.onFailure {
+            InstalledAppsRepository.openDefaultHomeSettings(this)
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -91,6 +131,9 @@ class MainActivity : ComponentActivity() {
         engine = KPlayerEngine(applicationContext)
 
         val prefs = getSharedPreferences("kplayer_android_prefs", MODE_PRIVATE)
+        forceImmersiveState = prefs.getBoolean("force_immersive_launcher", false)
+        refreshLauncherStatus(intent)
+
         val permissions = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             arrayOf(Manifest.permission.READ_MEDIA_AUDIO, Manifest.permission.READ_MEDIA_VIDEO)
         } else {
@@ -101,8 +144,14 @@ class MainActivity : ComponentActivity() {
         setContent {
             val scope = rememberCoroutineScope()
             val playback by engine.state.collectAsState()
+            val launcherStatus = launcherStatusState
 
-            var themeIndex by remember { mutableIntStateOf(prefs.getInt("theme_index", 0).coerceIn(0, KPLAYER_THEMES.lastIndex)) }
+            var themeIndex by remember {
+                mutableIntStateOf(prefs.getInt("theme_index", 0).coerceIn(0, KPLAYER_THEMES.lastIndex))
+            }
+            var wallpaperIndex by remember {
+                mutableIntStateOf(prefs.getInt("wallpaper_index", 0).coerceIn(0, TV_WALLPAPERS.lastIndex))
+            }
             var currentTab by remember { mutableStateOf(AndroidTab.HOME) }
             var showNowPlaying by remember { mutableStateOf(false) }
             var showSettings by remember { mutableStateOf(false) }
@@ -111,6 +160,7 @@ class MainActivity : ComponentActivity() {
 
             var audioTracks by remember { mutableStateOf<List<AudioTrack>>(emptyList()) }
             var videos by remember { mutableStateOf<List<VideoItem>>(emptyList()) }
+            var installedApps by remember { mutableStateOf<List<InstalledTvApp>>(emptyList()) }
             var favorites by remember { mutableStateOf<Set<String>>(emptySet()) }
 
             var radioCategory by remember { mutableStateOf("Brasil") }
@@ -127,12 +177,100 @@ class MainActivity : ComponentActivity() {
             var footballMatches by remember { mutableStateOf<List<FootballMatch>>(emptyList()) }
             var footballLoading by remember { mutableStateOf(false) }
 
+            // Auto-Update State (GitHub Releases & updates/latest.json)
+            var updateRepo by remember {
+                mutableStateOf(
+                    prefs.getString("update_repo", BuildConfig.DEFAULT_UPDATE_REPO).orEmpty(),
+                )
+            }
+            var updateInfo by remember { mutableStateOf<AppUpdateInfo?>(null) }
+            var updateChecking by remember { mutableStateOf(false) }
+            var updateDownloading by remember { mutableStateOf(false) }
+            var updateDownloadProgress by remember { mutableFloatStateOf(0f) }
+            var updateStatusMessage by remember { mutableStateOf("") }
+
+            fun checkUpdatesNow(repoOverride: String = updateRepo) {
+                scope.launch {
+                    updateChecking = true
+                    updateStatusMessage = ""
+                    val result = AutoUpdater.checkForUpdate(repository = repoOverride)
+                    updateInfo = result
+                    updateChecking = false
+                    if (result.updateAvailable) {
+                        updateStatusMessage = "Nova versão v${result.latestVersion} pronta para instalar!"
+                    } else if (result.errorMessage.isBlank() && result.repository.isNotBlank()) {
+                        updateStatusMessage = "Você já está na versão mais recente (v${result.currentVersion})."
+                    }
+                }
+            }
+
+            fun startApkDownloadAndInstall() {
+                val info = updateInfo ?: return
+                if (updateDownloading) return
+                scope.launch {
+                    updateDownloading = true
+                    updateDownloadProgress = 0f
+                    updateStatusMessage = "Baixando KPlayer TV v${info.latestVersion}..."
+                    val result = AutoUpdater.downloadAndVerifyApk(
+                        context = this@MainActivity,
+                        updateInfo = info,
+                        onProgress = { p -> updateDownloadProgress = p },
+                    )
+                    updateDownloading = false
+                    when (result) {
+                        is ApkDownloadResult.Ready -> {
+                            val launched = AutoUpdater.launchApkInstaller(this@MainActivity, result.apkFile)
+                            updateStatusMessage = if (launched) {
+                                "Instalador do Android aberto. Confirme para concluir a atualização."
+                            } else {
+                                "Autorize 'Instalar apps desconhecidos' para o KPlayer TV e toque novamente."
+                            }
+                        }
+
+                        is ApkDownloadResult.Error -> {
+                            updateStatusMessage = result.message
+                        }
+                    }
+                }
+            }
+
+            // Re-apply system bar visibility whenever launcher mode changes
+            LaunchedEffect(launcherStatus.isLauncherModeActive) {
+                DefaultLauncherManager.applySystemBarsForLauncherMode(
+                    window = window,
+                    launcherModeActive = launcherStatus.isLauncherModeActive,
+                )
+            }
+
+            // Return smoothly to Launcher Home when Home button on the TV remote is pressed
+            onHomeKeyPressed = {
+                engine.clearVideoOverlay()
+                showSettings = false
+                showNowPlaying = false
+                noticeTarget = null
+                currentTab = AndroidTab.HOME
+            }
+
+            // Lock Back button to Launcher Home when acting as Default Launcher
+            BackHandler(enabled = launcherStatus.isLauncherModeActive) {
+                when {
+                    playback.activeVideo != null || playback.activeIptv != null -> engine.clearVideoOverlay()
+                    showSettings -> showSettings = false
+                    showNowPlaying -> showNowPlaying = false
+                    noticeTarget != null -> noticeTarget = null
+                    currentTab != AndroidTab.HOME -> currentTab = AndroidTab.HOME
+                    else -> { /* Stay anchored on Default TV Home Launcher */ }
+                }
+            }
+
             fun rescanLocalMedia() {
                 scope.launch {
                     val scannedAudio = withContext(Dispatchers.IO) { MediaScanner.scanAudio(applicationContext) }
                     val scannedVideos = withContext(Dispatchers.IO) { MediaScanner.scanVideos(applicationContext) }
+                    val scannedApps = withContext(Dispatchers.IO) { InstalledAppsRepository.loadInstalledApps(applicationContext) }
                     audioTracks = scannedAudio
                     videos = scannedVideos
+                    installedApps = scannedApps
                 }
             }
 
@@ -169,6 +307,10 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(Unit) {
                 rescanLocalMedia()
                 loadFootball()
+                loadRadio(radioCategory)
+                if (updateRepo.isNotBlank()) {
+                    checkUpdatesNow(updateRepo)
+                }
             }
 
             LaunchedEffect(Unit) {
@@ -190,26 +332,31 @@ class MainActivity : ComponentActivity() {
             }
 
             val palette = KPLAYER_THEMES[themeIndex]
+            val wallpaper = TV_WALLPAPERS[wallpaperIndex]
+
             KPlayerAndroidTheme(palette = palette) {
-                BoxWithConstraints(
-                    modifier = Modifier
+                val rootModifier = if (launcherStatus.isLauncherModeActive) {
+                    Modifier
                         .fillMaxSize()
                         .background(palette.bg)
-                        .safeDrawingPadding(),
-                ) {
+                } else {
+                    Modifier
+                        .fillMaxSize()
+                        .background(palette.bg)
+                        .safeDrawingPadding()
+                }
+
+                BoxWithConstraints(modifier = rootModifier) {
                     val isWide = maxWidth >= 560.dp
-                    val isExpanded = maxWidth >= 780.dp
                     val gridColumns = when {
                         maxWidth >= 960.dp -> 4
                         maxWidth >= 680.dp -> 3
                         maxWidth >= 480.dp -> 2
                         else -> 1
                     }
-                    val deviceProfile = when {
-                        isExpanded -> "Android TV Box 10-Foot"
-                        isWide -> "Android TV / Paisagem"
-                        else -> "Android TV Compacto"
-                    }
+
+                    // Ambient 4K Wallpaper Backdrop behind the TV OS Launcher Shell
+                    TvAmbientWallpaperBackdrop(palette = palette, wallpaper = wallpaper)
 
                     when {
                         playback.activeVideo != null -> {
@@ -234,11 +381,41 @@ class MainActivity : ComponentActivity() {
                             SettingsAndTermsSheet(
                                 palette = palette,
                                 themeIndex = themeIndex,
+                                wallpaperIndex = wallpaperIndex,
                                 isWide = isWide,
+                                launcherStatus = launcherStatus,
+                                updateInfo = updateInfo,
+                                updateRepo = updateRepo,
+                                updateChecking = updateChecking,
+                                updateDownloading = updateDownloading,
+                                updateDownloadProgress = updateDownloadProgress,
+                                updateStatusMessage = updateStatusMessage,
                                 onSelectTheme = { idx ->
                                     themeIndex = idx
                                     prefs.edit().putInt("theme_index", idx).apply()
                                 },
+                                onSelectWallpaper = { idx ->
+                                    wallpaperIndex = idx.coerceIn(0, TV_WALLPAPERS.lastIndex)
+                                    prefs.edit().putInt("wallpaper_index", wallpaperIndex).apply()
+                                },
+                                onRequestDefaultLauncher = { requestSetAsDefaultHomeLauncher() },
+                                onToggleForceImmersive = { enabled ->
+                                    forceImmersiveState = enabled
+                                    prefs.edit().putBoolean("force_immersive_launcher", enabled).apply()
+                                    refreshLauncherStatus(intent)
+                                },
+                                onSaveUpdateRepo = { raw ->
+                                    val clean = AutoUpdater.sanitizeRepoSlug(raw)
+                                    if (clean.isNotBlank()) {
+                                        updateRepo = clean
+                                        prefs.edit().putString("update_repo", clean).apply()
+                                        checkUpdatesNow(clean)
+                                    } else {
+                                        updateStatusMessage = "Formato inválido. Use usuario/repositorio."
+                                    }
+                                },
+                                onCheckUpdates = { checkUpdatesNow() },
+                                onDownloadAndInstallUpdate = { startApkDownloadAndInstall() },
                                 onClose = { showSettings = false },
                             )
                         }
@@ -285,42 +462,53 @@ class MainActivity : ComponentActivity() {
                         }
 
                         else -> {
-                            Row(modifier = Modifier.fillMaxSize()) {
-                                if (isWide) {
-                                    AdaptiveNavRail(
-                                        palette = palette,
-                                        currentTab = currentTab,
-                                        expanded = isExpanded,
-                                        onSelect = ::navigateTab,
-                                        onOpenSettings = { showSettings = true },
-                                    )
-                                }
+                            Column(modifier = Modifier.fillMaxSize()) {
+                                // Clean Single-Row 3-Zone Top TV OS Launcher Bar (matches Web Viewer)
+                                TvTopLauncherBar(
+                                    palette = palette,
+                                    currentTab = currentTab,
+                                    updateAvailable = updateInfo?.updateAvailable == true,
+                                    latestVersion = updateInfo?.latestVersion ?: BuildConfig.VERSION_NAME,
+                                    onSelectTab = ::navigateTab,
+                                    onOpenSettings = { showSettings = true },
+                                )
 
                                 Box(
                                     modifier = Modifier
                                         .weight(1f)
-                                        .fillMaxHeight(),
+                                        .fillMaxWidth(),
                                 ) {
                                     when (currentTab) {
-                                        AndroidTab.HOME -> HomePortraitScreen(
+                                        AndroidTab.HOME -> TvLauncherHomeScreen(
                                             palette = palette,
+                                            wallpaper = wallpaper,
                                             playback = playback,
                                             audioTracks = audioTracks,
                                             videos = videos,
                                             matches = footballMatches,
+                                            quickRadios = radioStations,
+                                            quickChannels = iptvItems,
+                                            installedApps = installedApps,
+                                            launcherStatus = launcherStatus,
+                                            updateInfo = updateInfo,
                                             isWide = isWide,
-                                            deviceProfile = deviceProfile,
                                             onOpenTab = ::navigateTab,
                                             onOpenVideos = {
                                                 videos.firstOrNull()?.let { engine.playVideo(it) }
                                             },
                                             onOpenSettings = { showSettings = true },
                                             onOpenNowPlaying = { showNowPlaying = true },
-                                            onPlayTrack = { t ->
-                                                engine.playTrack(t, audioTracks)
-                                                showNowPlaying = true
+                                            onTogglePlayPause = { engine.togglePlayPause() },
+                                            onPlayChannel = { ch -> engine.playIptv(ch) },
+                                            onPlayRadio = { st -> engine.playRadio(st) },
+                                            onLaunchApp = { pkg ->
+                                                InstalledAppsRepository.launchPackage(this@MainActivity, pkg)
                                             },
-                                            onPlayVideo = { v -> engine.playVideo(v) },
+                                            onRequestDefaultLauncher = { requestSetAsDefaultHomeLauncher() },
+                                            onCycleWallpaper = {
+                                                wallpaperIndex = (wallpaperIndex + 1) % TV_WALLPAPERS.size
+                                                prefs.edit().putInt("wallpaper_index", wallpaperIndex).apply()
+                                            },
                                         )
 
                                         AndroidTab.MUSIC -> MusicLibraryPortraitScreen(
@@ -329,7 +517,7 @@ class MainActivity : ComponentActivity() {
                                             favorites = favorites,
                                             playback = playback,
                                             gridColumns = gridColumns,
-                                            bottomInsetDp = if (isWide) 96 else 148,
+                                            bottomInsetDp = 96,
                                             onPlayTrack = { t, q -> engine.playTrack(t, q) },
                                             onRescan = ::rescanLocalMedia,
                                             onOpenNowPlaying = { showNowPlaying = true },
@@ -343,7 +531,7 @@ class MainActivity : ComponentActivity() {
                                             selectedCategory = iptvSelectedCat,
                                             loading = iptvLoading,
                                             gridColumns = gridColumns,
-                                            bottomInsetDp = if (isWide) 96 else 148,
+                                            bottomInsetDp = 96,
                                             onSelectSource = { loadIptvCats(it) },
                                             onSelectCategory = { cat ->
                                                 iptvSelectedCat = cat
@@ -379,7 +567,7 @@ class MainActivity : ComponentActivity() {
                                             activeStation = playback.activeRadio,
                                             loading = radioLoading,
                                             gridColumns = gridColumns,
-                                            bottomInsetDp = if (isWide) 96 else 148,
+                                            bottomInsetDp = 96,
                                             onSelectCategory = ::loadRadio,
                                             onPlayStation = { st -> engine.playRadio(st) },
                                             onRefresh = { loadRadio(radioCategory) },
@@ -390,58 +578,55 @@ class MainActivity : ComponentActivity() {
                                             matches = footballMatches,
                                             loading = footballLoading,
                                             gridColumns = gridColumns,
-                                            bottomInsetDp = if (isWide) 96 else 148,
+                                            bottomInsetDp = 96,
                                             onRefresh = ::loadFootball,
+                                        )
+
+                                        AndroidTab.APPS -> TvAppsGridScreen(
+                                            palette = palette,
+                                            installedApps = installedApps,
+                                            launcherStatus = launcherStatus,
+                                            gridColumns = gridColumns,
+                                            onLaunchApp = { pkg ->
+                                                InstalledAppsRepository.launchPackage(this@MainActivity, pkg)
+                                            },
+                                            onRequestDefaultLauncher = { requestSetAsDefaultHomeLauncher() },
                                         )
                                     }
 
-                                    // Docked Floating Mini-Player + Bottom Nav (Compact Phones) / Floating Dock (Wide Screens)
-                                    Column(
-                                        modifier = Modifier
-                                            .align(Alignment.BottomCenter)
-                                            .fillMaxWidth(),
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                    ) {
-                                        val miniTitle = playback.activeTrack?.title ?: playback.activeRadio?.name
-                                        val miniSub = playback.activeTrack?.artist ?: playback.activeRadio?.country
-                                        if (miniTitle != null) {
-                                            Row(
-                                                modifier = Modifier
-                                                    .widthIn(max = if (isWide) 620.dp else 1000.dp)
-                                                    .fillMaxWidth()
-                                                    .padding(horizontal = 12.dp, vertical = if (isWide) 10.dp else 6.dp)
-                                                    .clip(RoundedCornerShape(16.dp))
-                                                    .background(palette.elevated)
-                                                    .clickable { showNowPlaying = true }
-                                                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                            ) {
-                                                VinylEmblem(
-                                                    palette = palette,
-                                                    sizeDp = 38,
-                                                    artUri = playback.activeTrack?.artUri,
-                                                )
-                                                Spacer(Modifier.width(10.dp))
-                                                Column(modifier = Modifier.weight(1f)) {
-                                                    Text(miniTitle, color = palette.text, fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                                    Text(miniSub.orEmpty(), color = palette.muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                                }
-                                                IconButton(onClick = { engine.togglePlayPause() }, modifier = Modifier.size(44.dp)) {
-                                                    Icon(
-                                                        if (playback.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                                                        contentDescription = "Tocar/Pausar",
-                                                        tint = palette.accent,
-                                                    )
-                                                }
-                                            }
-                                        }
-
-                                        if (!isWide) {
-                                            BottomNavBar(
+                                    // Compact Persistent Now Playing Strip when outside Home
+                                    val miniTitle = playback.activeTrack?.title ?: playback.activeRadio?.name
+                                    val miniSub = playback.activeTrack?.artist ?: playback.activeRadio?.country
+                                    if (miniTitle != null && currentTab != AndroidTab.HOME) {
+                                        Row(
+                                            modifier = Modifier
+                                                .align(Alignment.BottomCenter)
+                                                .widthIn(max = 640.dp)
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 16.dp, vertical = 12.dp)
+                                                .clip(RoundedCornerShape(16.dp))
+                                                .background(palette.elevated.copy(alpha = 0.96f))
+                                                .clickable { showNowPlaying = true }
+                                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            VinylEmblem(
                                                 palette = palette,
-                                                currentTab = currentTab,
-                                                onSelect = ::navigateTab,
+                                                sizeDp = 38,
+                                                artUri = playback.activeTrack?.artUri,
                                             )
+                                            Spacer(Modifier.width(10.dp))
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(miniTitle, color = palette.text, fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                Text(miniSub.orEmpty(), color = palette.muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            }
+                                            IconButton(onClick = { engine.togglePlayPause() }, modifier = Modifier.size(44.dp)) {
+                                                Icon(
+                                                    if (playback.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                                    contentDescription = "Tocar/Pausar",
+                                                    tint = palette.accent,
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -450,6 +635,30 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        refreshLauncherStatus(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        refreshLauncherStatus(intent)
+        if (DefaultLauncherManager.isHomeLaunchIntent(intent)) {
+            onHomeKeyPressed?.invoke()
+        }
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) {
+            DefaultLauncherManager.applySystemBarsForLauncherMode(
+                window = window,
+                launcherModeActive = launcherStatusState.isLauncherModeActive,
+            )
         }
     }
 

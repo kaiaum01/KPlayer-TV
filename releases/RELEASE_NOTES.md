@@ -1,38 +1,20 @@
-# KPlayer v2.1.7 — Edição R36S (Mini-Player Nativo nos Ports & Injeção no Sistema Inteiro `L3 + R3`)
+# KPlayer TV v3.1.0 — Lançador Padrão Android TV Box & Auto-Update OTA
 
-Central de mídia portátil nativa para **R36S (dArkOS / PortMaster)** escrita em **C + SDL2 + libVLC ARM64**, adaptativa à resolução do dispositivo.
-
----
-
-## Novidades da v2.1.7 (R36S Nativo)
-
-- **Mini-Player KPlayer (`L3 + R3`) Nativo Sempre Disponível nos Ports:**
-  - Ao abrir qualquer jogo `.sh` ou executável pelo **Gerenciador de Arquivos (`Arquivos`)**, você escolhe direto na hora:
-    - **`Executar com Mini-Player KPlayer (L3 + R3)`** *(padrão)* — inicia o port com sua música ou rádio em segundo plano e o Mini-Player pronto ao apertar **`L3 + R3`**.
-    - **`Executar sem Mini-Player (padrão)`** — inicia o jogo de forma convencional, desativando o overlay (`KPLAYER_DISABLE_OVERLAY=1`).
-    - **`Abrir no Editor de Texto`** *(para arquivos `.sh`)*.
-- **Mini-Player no Sistema Inteiro (Injeção Persistente no Console):**
-  - Nova opção **`SELECT → Opções → Mini-Player no Sistema Inteiro`** (`ports/kplayer/system_inject.py`), controlada **exclusivamente dentro do KPlayer**:
-    - Desativa a música de fundo do EmulationStation de forma limpa e reversível (com backup do `es_settings.cfg` e sem jamais mexer em nenhum `gamelist.xml`).
-    - Injeta o Mini-Player KPlayer no sistema inteiro (`/usr/local/lib/libkp_overlay.so`, `/etc/ld.so.preload`, `/etc/profile.d/kplayer-miniplayer.sh` e serviço `kplayer-miniplayer.service` com fallback `/etc/rc.local`) para permanecer nativo no console mesmo após reiniciar o R36S.
-    - Quando você abre o KPlayer, o daemon do sistema pausa automaticamente (`/dev/shm/kplayer-main.lock`) e sincroniza sua playlist e tema ao sair.
-    - Para remover tudo e restaurar a música original do EmulationStation, basta desativar a opção novamente em **`SELECT → Opções → Mini-Player no Sistema Inteiro`**.
-- **Controles do Mini-Player KPlayer (`L3 + R3` / `F8`):**
-  - **`L3 + R3`** abre/oculta; **`↑`/`↓`** navega nas 5 ações; **`←`/`→`** ajusta volume (`10%–100%`) ou troca faixa; **`B`/`START`** confirma; **`R2`/`L2`** avança/volta faixa direto; **`A`** oculta.
-- **Preview Web v2.1.7 & Base Estável R36S:**
-  - Botão **`Demo Mini-Player (L3+R3)`** com alternância entre **Port / Jogo** e **EmulationStation (Sistema Injetado)**.
-  - Mantidos: Leitor nativo de **`.pdf`** compatível com **`pdfcraft-core.aarch64`** (`kaiaum01/PdfReader-R36s`), Editor de Texto, 7-Zip ARM64 (`7zzs`) com senha, 10 Visualizadores, 14 Temas, Rádio Online, IPTV + EPG, Notícias, Placar da Bola e Clima Open-Meteo.
+Interface **10-Foot Android TV OS Launcher** completa para **Android TV Box**, **Google TV** e **Smart TVs Android**, com detecção de Lançador Padrão, barra de status oculta e atualização automática via **GitHub Releases + Updater**.
 
 ---
 
-## Como Instalar ou Atualizar no R36S
+## Novidades da v3.1.0
 
-### Atualização Automática (Recomendado)
-1. Abra o KPlayer no R36S conectado ao Wi-Fi.
-2. Pressione **`SELECT` → `[A] Verificar atualizações` → `Baixar e atualizar (sem perder dados)`**.
-3. O KPlayer baixa o pacote da pasta `updates/` (ou GitHub Releases), valida o checksum SHA-256, mantém o lançador fixo **`KPlayer.sh`** atualizado internamente sem mexer em nenhum `gamelist.xml`, preserva favoritos, histórico, listas IPTV/Rádio, clima, tema, idioma e o estado da injeção do sistema, e reinicia automaticamente.
+- **Interface 10-Foot do Visualizador Web aplicada ao APK Android TV:** Barra superior limpa em 3 zonas com relógio digital, Hero Cinema com 3 papéis de parede 4K (`Horizonte Alpino`, `Sala Cinema` e `Obsidiana`), Central Embutida com foco D-Pad para controle remoto, trilho de aplicativos instalados do TV Box e estantes ao vivo de IPTV, Rádio e Placar da Bola.
+- **Detecção de Lançador Padrão (`CATEGORY_HOME` / `RoleManager.ROLE_HOME`):** Permite definir o KPlayer TV como a tela inicial principal da TV e remove automaticamente a barra de status e a barra de navegação do Android (`WindowInsetsControllerCompat` + suporte legado API 26–29) quando em modo launcher.
+- **Auto-Update Nativo (OTA):** Verifica automaticamente novas versões no canal `updates/latest.json` e no **GitHub Releases**, exibe aviso direto na tela inicial e permite baixar o APK com barra de progresso, validação **SHA-256** e instalação direta via `FileProvider`.
+- **Publicação Automática no GitHub Actions (`.github/workflows/auto-update.yml`):** Compila o APK com o repositório já embutido (`BuildConfig.DEFAULT_UPDATE_REPO`), cria a GitHub Release com `KPlayer-TV-v3.1.0-AndroidTV.apk` + `.sha256` e atualiza `updates/latest.json` e `updates/history.json`.
 
-### Instalação Manual — R36S (dArkOS / PortMaster)
-1. Baixe **`KPlayer-v2.1.7-R36S.zip`** nos anexos desta release.
-2. Extraia e copie **`KPlayer.sh`** e a pasta **`kplayer/`** para `/roms/ports/` (ou `/roms2/ports/` no SD2).
-3. Abra **Ports → KPlayer** no R36S. As artes em alta resolução do disco K ficam em `kplayer/scraper/`.
+---
+
+## Como Instalar ou Atualizar no Android TV Box
+
+1. **Instalação Inicial:** Baixe `KPlayer-TV-v3.1.0-AndroidTV.apk` nos anexos desta release e instale no seu TV Box (via Pen Drive USB ou Downloader).
+2. **Definir como Lançador Padrão:** Pressione **HOME (Casinha)** no controle remoto ou abra **Ajustes → Definir como Lançador Padrão**.
+3. **Atualizações Automáticas Futuras:** Sempre que uma nova versão for enviada para a branch `main` ou via tag `v*`, o próprio KPlayer TV detectará a atualização e permitirá baixar e instalar em 1 clique preservando suas listas `.m3u`, rádios e preferências.

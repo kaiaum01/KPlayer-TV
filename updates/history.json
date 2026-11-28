@@ -1,10 +1,27 @@
 {
-  "latest": "3.0.0",
+  "latest": "3.1.0",
+  "repository": "",
   "releases": [
+    {
+      "version": "3.1.0",
+      "releasedAt": "2026-11-27T20:50:00Z",
+      "platform": "Android TV Box",
+      "apkUrl": "",
+      "sha256": "",
+      "sizeBytes": 0,
+      "notes": [
+        "Interface do Visualizador Web 10-Foot aplicada nativamente no APK Android TV (Hero Cinema 4K, barra superior limpa, Central Embutida D-Pad e grade de Apps do TV Box).",
+        "Detecção automática de Lançador Padrão (CATEGORY_HOME / RoleManager.ROLE_HOME) com ocultação da barra de status do sistema.",
+        "Auto-Update nativo OTA via GitHub Releases + updates/latest.json com barra de progresso, verificação SHA-256 e instalador FileProvider."
+      ]
+    },
     {
       "version": "3.0.0",
       "releasedAt": "2026-11-27T00:00:00Z",
       "platform": "Android TV Box",
+      "apkUrl": "",
+      "sha256": "",
+      "sizeBytes": 0,
       "notes": [
         "Lançamento da edição exclusiva KPlayer TV v3.0.0 para Android TV Box (Leanback + D-Pad).",
         "Remoção completa de código R36S, PortMaster, jogos e EmulationStation."

@@ -1,22 +1,19 @@
-# KPlayer Auto-Update Channel (`updates/`)
+# KPlayer TV Auto-Update Channel (`updates/`)
 
-Esta pasta é o canal oficial de **Auto-Update** do **KPlayer** (R36S, Android e Web).
+Esta pasta é o canal oficial de **Auto-Update OTA** do **KPlayer TV** (Android TV Box APK e Interface Web).
 
-## Como funciona a cada nova versão
+## Como publicar novas versões automaticamente no GitHub
 
-1. Atualize a versão em `source/version.h` (por exemplo, de `2.0.3` para `2.0.4`), `package.json` e `android/app/build.gradle.kts`, e faça commit/push na branch `main` (ou crie a tag `v2.0.4`).
-2. O workflow automático `.github/workflows/auto-update.yml`:
-   - Compila **KPlayer R36S** (`KPlayer-vX.Y.Z-R36S.zip` + `.sha256`) e **KPlayer Android** (`KPlayer-vX.Y.Z-Android.apk` + `.sha256`).
-   - Copia os pacotes compilados para `updates/vX.Y.Z/`.
-   - Atualiza `updates/latest.json` e `updates/history.json` apontando para os downloads da pasta `updates/` no GitHub.
-   - Faz commit automático na pasta `updates/` (`[skip ci]`).
-3. Ao iniciar qualquer versão anterior do KPlayer (`v2.0.3`, `v2.0.4`, etc.), o app consulta `updates/latest.json`:
-   - Se encontrar uma versão maior, exibe o aviso **Nova versão disponível** na barra superior.
-   - Ao abrir **Opções (`SELECT`) → Atualizar KPlayer**, o app baixa o pacote desta pasta, valida a integridade (SHA-256), **mantém todos os dados, favoritos, playlists e histórico do usuário** e reinicia automaticamente na nova versão.
+1. Atualize a versão em `android/app/build.gradle.kts` (`versionCode` e `versionName`), `package.json` e `releases/RELEASE_NOTES.md`.
+2. Faça `git push` para a branch `main` (ou crie uma tag `vX.Y.Z`, ex: `git tag v3.1.0 && git push --tags`).
+3. O workflow automático `.github/workflows/auto-update.yml`:
+   - Compila o **KPlayer TV Android TV Box** (`KPlayer-TV-vX.Y.Z-AndroidTV.apk` + `.sha256`) embutindo automaticamente o slug `${{ github.repository }}` no `BuildConfig.DEFAULT_UPDATE_REPO`.
+   - Publica a **GitHub Release** (`vX.Y.Z`) com o APK e o arquivo `.sha256` anexados.
+   - Executa `tools/publish_update_manifest.py` para atualizar `updates/latest.json` e `updates/history.json` com a URL de download da release, tamanho em bytes e checksum SHA-256.
+   - Faz commit automático dos manifestos em `updates/` (`[skip ci]`).
 
-## Dados do usuário preservados durante o update
-- `iptv_usuario/` (playlists `.m3u`/`.m3u8` e URLs do usuário)
-- `radios_usuario/` (rádios `.pls` do usuário)
-- `midias/` (mídias locais)
-- `settings.cfg`, `preferences.cfg`, `history.txt` e `favorites.txt`
-- Preferências e histórico salvos no navegador/Android
+## Como o Auto-Update funciona no TV Box
+
+- Ao iniciar o aplicativo, o `AutoUpdater.kt` consulta `updates/latest.json` (com fallback automático para a API oficial de **GitHub Releases**).
+- Quando encontra uma versão mais recente, exibe o aviso direto na barra superior e na tela inicial do Launcher.
+- Em **Ajustes → Auto-Update**, o usuário baixa o APK com barra de progresso, validação **SHA-256** e instala via `FileProvider` preservando todas as playlists `.m3u`/`.m3u8`, rádios, favoritos e configurações.

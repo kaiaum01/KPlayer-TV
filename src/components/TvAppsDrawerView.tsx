@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { AppWindow, Check, Home, Pin, Plus, Terminal, X } from 'lucide-react';
+import { AppWindow, Check, EyeOff, Home, Maximize2, Pin, Plus, Terminal, X } from 'lucide-react';
 import type { KpTheme } from '../themes';
 import type { PinnedTvApp } from './TvLauncherHome';
 import { rgbToRgba, themeHairline, tvCardStyle, tvPanelStyle } from './TvMediaVisuals';
@@ -176,9 +176,23 @@ export const TvAppsDrawerView: React.FC<{
 
 export const TvDefaultLauncherModal: React.FC<{
   theme: KpTheme;
+  launcherModeActive: boolean;
+  homeIntentDetected: boolean;
+  isFullscreen: boolean;
+  onToggleLauncherMode: (enabled: boolean) => void;
+  onToggleFullscreen: () => void;
   onClose: () => void;
   notify: (msg: string) => void;
-}> = ({ theme, onClose, notify }) => {
+}> = ({
+  theme,
+  launcherModeActive,
+  homeIntentDetected,
+  isFullscreen,
+  onToggleLauncherMode,
+  onToggleFullscreen,
+  onClose,
+  notify,
+}) => {
   const adbCmd = 'adb shell cmd package set-home-activity io.kplayer.android/.MainActivity';
 
   const copyCmd = () => {
@@ -191,7 +205,7 @@ export const TvDefaultLauncherModal: React.FC<{
   return (
     <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-6">
       <div
-        className="w-full max-w-2xl rounded-3xl p-7 space-y-6"
+        className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-3xl p-7 space-y-6"
         style={tvPanelStyle(theme, true)}
       >
         <div className="flex items-start justify-between gap-4">
@@ -203,20 +217,86 @@ export const TvDefaultLauncherModal: React.FC<{
               <Home className="w-6 h-6" style={{ color: theme.accent }} />
             </div>
             <div>
-              <h3 className="text-xl font-bold">Definir KPlayer TV como Launcher Padrão</h3>
+              <h3 className="text-xl font-bold">Lançador Padrão da TV (Home Intent)</h3>
               <p className="text-xs mt-0.5" style={{ color: theme.muted }}>
-                O APK nativo já declara CATEGORY_HOME e Leanback para substituir a tela inicial do TV Box.
+                Detecção automática via CATEGORY_HOME e RoleManager.ROLE_HOME com ocultação da barra de status.
               </p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="p-2 rounded-xl hover:bg-white/10"
+            className="p-2 rounded-xl hover:bg-white/10 shrink-0"
             style={{ color: theme.muted }}
+            aria-label="Fechar"
           >
             <X className="w-5 h-5" />
           </button>
+        </div>
+
+        {/* Live Launcher Mode Detection & Status Bar Removal Control */}
+        <div
+          className="p-5 rounded-2xl space-y-4"
+          style={{
+            backgroundColor: launcherModeActive ? rgbToRgba(theme.accent, 0.1) : theme.panel,
+            border: `1px solid ${launcherModeActive ? theme.accent : themeHairline(theme)}`,
+          }}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <div className="text-base font-bold flex items-center gap-2">
+                <EyeOff className="w-4 h-4" style={{ color: theme.accent }} />
+                {launcherModeActive
+                  ? 'Modo Lançador Padrão Ativo'
+                  : 'Executando em Modo Aplicativo'}
+              </div>
+              <div className="text-xs mt-1" style={{ color: theme.muted }}>
+                Intent Home:{' '}
+                <strong style={{ color: theme.text }}>
+                  {homeIntentDetected ? 'Detectado (CATEGORY_HOME)' : 'Abertura manual'}
+                </strong>
+                {' · '}Barra de status do sistema:{' '}
+                <strong style={{ color: launcherModeActive ? theme.accent : theme.text }}>
+                  {launcherModeActive ? 'Oculta (Modo Imersivo)' : 'Visível'}
+                </strong>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => onToggleLauncherMode(!launcherModeActive)}
+                className="px-4 py-2.5 rounded-xl text-xs font-bold whitespace-nowrap"
+                style={{
+                  backgroundColor: launcherModeActive ? theme.elevated : theme.accent,
+                  color: launcherModeActive
+                    ? theme.text
+                    : theme.isLight
+                    ? '#ffffff'
+                    : '#080a0c',
+                  border: launcherModeActive ? `1px solid ${themeHairline(theme, true)}` : 'none',
+                }}
+              >
+                {launcherModeActive
+                  ? 'Voltar ao Modo Aplicativo'
+                  : 'Ativar Modo Lançador Padrão'}
+              </button>
+
+              <button
+                type="button"
+                onClick={onToggleFullscreen}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs font-semibold whitespace-nowrap"
+                style={{
+                  backgroundColor: theme.elevated,
+                  color: theme.text,
+                  border: `1px solid ${themeHairline(theme)}`,
+                }}
+              >
+                <Maximize2 className="w-3.5 h-3.5" style={{ color: theme.accent }} />
+                {isFullscreen ? 'Sair da Tela Cheia' : 'Tela Cheia'}
+              </button>
+            </div>
+          </div>
         </div>
 
         <div className="space-y-4 text-sm">
@@ -229,7 +309,7 @@ export const TvDefaultLauncherModal: React.FC<{
               1. TV Box Android (AOSP / MXQ / TX9 / BTV / Mi Box)
             </div>
             <p className="text-xs leading-relaxed" style={{ color: theme.muted }}>
-              Após instalar o APK do KPlayer TV, pressione o botão <strong style={{ color: theme.text }}>HOME (Casinha)</strong> do controle remoto, selecione <strong style={{ color: theme.text }}>KPlayer TV</strong> e escolha <strong style={{ color: theme.text }}>Sempre</strong>. Você também pode alterar em Configurações do Android → Aplicativos → App de início padrão.
+              No APK nativo, o <strong style={{ color: theme.text }}>DefaultLauncherManager</strong> detecta automaticamente quando o KPlayer TV é definido como <strong style={{ color: theme.text }}>App de início padrão (CATEGORY_HOME)</strong>, solicita a função via <span className="font-mono">RoleManager.ROLE_HOME</span> e remove a barra de status e a barra de navegação do Android via <span className="font-mono">WindowInsetsControllerCompat</span>.
             </p>
           </div>
 
@@ -274,13 +354,13 @@ export const TvDefaultLauncherModal: React.FC<{
           <button
             type="button"
             onClick={onClose}
-            className="px-6 py-2.5 rounded-xl text-sm font-bold"
+            className="px-6 py-2.5 rounded-xl text-sm font-bold whitespace-nowrap"
             style={{
               backgroundColor: theme.accent,
               color: theme.isLight ? '#ffffff' : '#080a0c',
             }}
           >
-            Entendi
+            Concluir
           </button>
         </div>
       </div>

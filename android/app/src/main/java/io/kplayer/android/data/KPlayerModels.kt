@@ -2,7 +2,7 @@ package io.kplayer.android.data
 
 import android.net.Uri
 
-enum class AndroidTab { HOME, MUSIC, IPTV, RADIO, FOOTBALL }
+enum class AndroidTab { HOME, IPTV, RADIO, MUSIC, FOOTBALL, APPS }
 
 enum class RepeatMode { OFF, ONE, ALL }
 
@@ -141,19 +141,32 @@ data class TermsPage(
     val body: String,
 )
 
+data class ReleaseHistoryItem(
+    val version: String,
+    val releasedAt: String = "",
+    val notes: List<String> = emptyList(),
+)
+
 data class AppUpdateInfo(
     val currentVersion: String,
     val latestVersion: String,
     val updateAvailable: Boolean,
     val apkUrl: String = "",
     val sha256: String = "",
+    val sizeBytes: Long = 0L,
+    val releasedAt: String = "",
+    val repository: String = "",
+    val releasePageUrl: String = "",
+    val source: String = "local",
+    val errorMessage: String = "",
     val notes: List<String> = emptyList(),
+    val history: List<ReleaseHistoryItem> = emptyList(),
 )
 
 val KPLAYER_TERMS_PAGES = listOf(
     TermsPage(
         title = "1. Sobre o KPlayer TV (Android TV Box)",
-        body = "O KPlayer TV v3.0.0 é uma central de mídia independente desenvolvida para Android TV Box e TVs com controle remoto D-Pad. Reproduz arquivos locais e USB de áudio e vídeo com letras sincronizadas (.LRC), equalizador e fila sem envio de arquivos pessoais para servidores externos.",
+        body = "O KPlayer TV v3.1.0 é um lançador e central de mídia independente desenvolvido para Android TV Box e TVs com controle remoto D-Pad. Reproduz arquivos locais e USB de áudio e vídeo com letras sincronizadas (.LRC), equalizador, apps do sistema e auto-update via GitHub Releases.",
     ),
     TermsPage(
         title = "2. Fontes Abertas e Agregadores (IPTV e Rádio)",
@@ -165,6 +178,6 @@ val KPLAYER_TERMS_PAGES = listOf(
     ),
     TermsPage(
         title = "4. Licenças e Privacidade",
-        body = "Código original distribuído sob GPL-2.0-or-later. O aplicativo não exige conta, não coleta telemetria comercial e não exibe anúncios. Rádio Online, IPTV e Placar da Bola requerem conexão com a internet e dependem da disponibilidade das fontes públicas externas.",
+        body = "Código original distribuído sob GPL-2.0-or-later. O aplicativo não exige conta, não coleta telemetria comercial e não exibe anúncios. Rádio Online, IPTV, Placar da Bola e Auto-Update requerem conexão com a internet.",
     ),
 )

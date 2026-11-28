@@ -1,12 +1,14 @@
 {
-  "version": "3.0.0",
-  "releasedAt": "2026-11-27T00:00:00Z",
+  "version": "3.1.0",
+  "releasedAt": "2026-11-27T20:50:00Z",
+  "repository": "",
   "branch": "main",
+  "releasePageUrl": "",
   "notes": [
-    "Edição exclusiva Android TV Box (interface 10-foot 16:9 com foco D-Pad para controle remoto).",
-    "IPTV ao vivo com EPG, Filmes, Séries e Minhas Listas (.m3u / .m3u8) em tela cheia.",
-    "Rádio Online, Músicas Hi-Fi com 10 visualizadores e letras .LRC, Vídeos locais, Placar da Bola, Notícias, Clima e Explorador de Armazenamento & USB.",
-    "Arquivos de console portátil, jogos e EmulationStation totalmente removidos."
+    "Interface do Visualizador Web 10-Foot aplicada ao APK Android TV: barra superior 3-zonas, Hero Cinema com 3 papéis de parede 4K, Central Embutida com foco D-Pad e trilho de Apps do TV Box.",
+    "Detecção automática de Lançador Padrão (CATEGORY_HOME e RoleManager.ROLE_HOME) com remoção completa da barra de status e navegação do Android em modo launcher.",
+    "Auto-Update nativo integrado via GitHub Releases e canal updates/latest.json com download em tempo real, validação SHA-256 e instalador de APK em 1 clique.",
+    "Workflow GitHub Actions pronto para compilar o APK, criar a GitHub Release e publicar automaticamente os manifestos no updater."
   ],
   "preserveUserPaths": [
     "iptv_usuario/",
@@ -17,9 +19,11 @@
     "favorites.txt"
   ],
   "android": {
-    "filename": "KPlayer-TV-v3.0.0-AndroidTV.apk",
-    "path": "releases/KPlayer-TV-v3.0.0-AndroidTV.apk",
+    "filename": "KPlayer-TV-v3.1.0-AndroidTV.apk",
+    "path": "releases/KPlayer-TV-v3.1.0-AndroidTV.apk",
     "url": "",
+    "releaseUrl": "",
+    "sha256Url": "",
     "sha256": "",
     "sizeBytes": 0
   }
