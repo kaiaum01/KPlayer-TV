@@ -4,16 +4,18 @@
   "releases": [
     {
       "version": "0.0.1",
-      "releasedAt": "2026-11-28T16:50:00Z",
+      "releasedAt": "2026-11-28T17:13:00Z",
       "platform": "Android TV Box",
       "apkUrl": "https://github.com/kaiaum01/KPlayer-TV/releases/download/v0.0.1/KPlayer-TV-v0.0.1-AndroidTV.apk",
-      "sha256": "",
-      "sizeBytes": 0,
+      "sha256": "b81eae32613824ac2370529a50ec0eb42f8f6a1f6ae301c31ebe05daf2dbd491",
+      "sizeBytes": 18049494,
       "notes": [
-        "Reconstrução completa da v0.0.1 inspirada no Flix Launcher: 4 temas cinematográficos (Cinema, Glass, Midnight, Minimal), Relógio Duo/Fino/Negrito, Arco Solar e Clima com previsão.",
-        "Dock de Apps personalizável (Círculo, Squircle, Quadrado, Banner 16:9), Brilho Colorido Dinâmico no foco, tamanho e rótulos ajustáveis e Grade Completa de Apps na tela inicial.",
-        "Billboard rotativo com prévia de trailer, Top 10 Em Alta numerado, filtro de gêneros, Addons Stremio/M3U, Perfis (Quem está assistindo?), Ajustes Pesquisáveis e Backup/Restaurar JSON.",
-        "Modo Paisagem (Aerial Scenery) em tela cheia e assinatura fixa definitiva para Auto-Update sem conflito nas próximas versões."
+        "4 Temas Cinematográficos (Flix Looks): `Cinema` (`#E50914`), `Glass` (translúcido fosco), `Midnight` (violeta profundo) e `Minimal` (alto contraste minimalista), além de paletas ex",
+        "Relógio Duo + Arco Solar + Clima 3 Dias: Relógio estilo `Duo` / `Fino` / `Negrito` (`12h`/`24h`), saudação automática, data localizada, arco de nascer/pôr do sol (`SunArc`) e previ",
+        "Dock de Apps Personalizável com Brilho Dinâmico: Escolha o formato do ícone (`Círculo`, `Squircle`, `Quadrado`, `Banner 16:9`), tamanho (`P`, `M`, `G`), nomes (`Sempre`, `No foco`,",
+        "Catálogo, Billboard, Top 10 & Addons: Destaque rotativo (Billboard) com prévia de trailer configurável, Continuar Assistindo com barra de progresso, Top 10 Em Alta com numeração gi",
+        "Modo Paisagem (Aerial Scenery) & Inatividade: Cenários aéreos curados (`Oceano`, `Cidades`, `Espaço`, `Lareira`, `Natureza`, `Cinema`, `Escuro Puro`), modo aleatório, escurecimento",
+        "Perfis (\"Quem está assistindo?\"), Ajustes Pesquisáveis & Backup JSON: Alternância rápida de perfis, busca instantânea nas configurações e exportação/restauração de backup em JSON."
       ]
     }
   ]
