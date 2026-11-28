@@ -1,6 +1,7 @@
 package io.kplayer.android.ui
 
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -30,21 +31,33 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Cloud
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Radio
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.SettingsEthernet
 import androidx.compose.material.icons.rounded.SportsSoccer
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Tv
+import androidx.compose.material.icons.rounded.Usb
+import androidx.compose.material.icons.rounded.WbSunny
+import androidx.compose.material.icons.rounded.Wifi
+import androidx.compose.material.icons.rounded.WifiOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -56,9 +69,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
@@ -67,6 +84,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.graphics.drawable.toBitmap
 import io.kplayer.android.R
 import io.kplayer.android.data.AndroidTab
 import io.kplayer.android.data.AppUpdateInfo
@@ -75,9 +93,13 @@ import io.kplayer.android.data.FootballMatch
 import io.kplayer.android.data.InstalledTvApp
 import io.kplayer.android.data.IptvChannel
 import io.kplayer.android.data.RadioStation
+import io.kplayer.android.data.RecentMediaItem
 import io.kplayer.android.data.VideoItem
+import io.kplayer.android.data.WeatherSummary
 import io.kplayer.android.launcher.LauncherStatus
 import io.kplayer.android.player.PlaybackUiState
+import io.kplayer.android.system.NetworkKind
+import io.kplayer.android.system.SystemHardwareStatus
 import io.kplayer.android.theme.KPlayerThemePalette
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
@@ -118,7 +140,9 @@ private fun currentGreeting(): String {
 
 /**
  * Clean 3-Zone Top Android TV OS Launcher Bar matching the Web TV Launcher visual design.
- * Zone 1: Brand wordmark | Zone 2: Horizontal single-line tabs | Zone 3: Clock + Update + Settings
+ * Zone 1: Brand wordmark
+ * Zone 2: Horizontal single-line tabs with D-Pad focus highlight
+ * Zone 3: Global Search + Weather + Real Network/USB + Update + Clock + Settings
  */
 @Composable
 fun TvTopLauncherBar(
@@ -126,7 +150,11 @@ fun TvTopLauncherBar(
     currentTab: AndroidTab,
     updateAvailable: Boolean,
     latestVersion: String,
+    weather: WeatherSummary? = null,
+    hardwareStatus: SystemHardwareStatus = SystemHardwareStatus(),
     onSelectTab: (AndroidTab) -> Unit,
+    onOpenSearch: () -> Unit = {},
+    onOpenUsbMedia: () -> Unit = {},
     onOpenSettings: () -> Unit,
 ) {
     var clockText by remember {
@@ -153,7 +181,7 @@ fun TvTopLauncherBar(
         modifier = Modifier
             .fillMaxWidth()
             .height(64.dp)
-            .background(palette.bg.copy(alpha = 0.84f))
+            .background(palette.bg.copy(alpha = 0.86f))
             .border(0.5.dp, palette.text.copy(alpha = 0.08f))
             .padding(horizontal = 24.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -172,32 +200,42 @@ fun TvTopLauncherBar(
                 .padding(horizontal = 6.dp, vertical = 4.dp),
         )
 
-        // Zone 2: Single-line Horizontal Launcher Tabs with Accent Underline
+        // Zone 2: Single-line Horizontal Launcher Tabs with D-Pad Focus & Accent Underline
         LazyRow(
             modifier = Modifier
                 .weight(1f)
                 .padding(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterHorizontally),
+            horizontalArrangement = Arrangement.spacedBy(18.dp, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             items(navTabs) { (tab, label) ->
                 val active = tab == currentTab
                 var focused by remember { mutableStateOf(false) }
+                val scale by animateFloatAsState(if (focused) 1.06f else 1f, label = "tabScale")
                 Column(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
+                        .graphicsLayer {
+                            scaleX = scale
+                            scaleY = scale
+                        }
+                        .clip(RoundedCornerShape(10.dp))
                         .onFocusChanged { focused = it.isFocused }
-                        .background(if (focused) palette.text.copy(alpha = 0.12f) else Color.Transparent)
+                        .background(if (focused) palette.accent.copy(alpha = 0.18f) else Color.Transparent)
+                        .border(
+                            width = if (focused) 1.5.dp else 0.dp,
+                            color = if (focused) palette.accent else Color.Transparent,
+                            shape = RoundedCornerShape(10.dp),
+                        )
                         .clickable { onSelectTab(tab) }
                         .focusable()
-                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Text(
                         text = label,
                         color = if (active || focused) palette.text else palette.muted,
                         fontSize = 14.sp,
-                        fontWeight = if (active) FontWeight.Bold else FontWeight.SemiBold,
+                        fontWeight = if (active || focused) FontWeight.Bold else FontWeight.SemiBold,
                         maxLines = 1,
                     )
                     Spacer(Modifier.height(4.dp))
@@ -212,11 +250,79 @@ fun TvTopLauncherBar(
             }
         }
 
-        // Zone 3: TV System Tray (Update trigger + Clock + Settings)
+        // Zone 3: Live TV System Tray (Search, Weather, Network, USB, Update, Clock, Settings)
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            IconButton(
+                onClick = onOpenSearch,
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(palette.panel.copy(alpha = 0.8f)),
+            ) {
+                Icon(
+                    Icons.Rounded.Search,
+                    contentDescription = "Busca Global",
+                    tint = palette.text,
+                    modifier = Modifier.size(19.dp),
+                )
+            }
+
+            if (weather != null) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier.padding(horizontal = 2.dp),
+                ) {
+                    Icon(
+                        imageVector = if (weather.isDay) Icons.Rounded.WbSunny else Icons.Rounded.Cloud,
+                        contentDescription = weather.condition,
+                        tint = palette.accent,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(
+                        text = "${weather.tempC}°",
+                        color = palette.text,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                    )
+                }
+            }
+
+            // Real Ethernet / Wi-Fi / Offline hardware icon
+            val netIcon = when (hardwareStatus.networkKind) {
+                NetworkKind.ETHERNET -> Icons.Rounded.SettingsEthernet
+                NetworkKind.WIFI, NetworkKind.MOBILE -> Icons.Rounded.Wifi
+                NetworkKind.OFFLINE -> Icons.Rounded.WifiOff
+            }
+            Icon(
+                imageVector = netIcon,
+                contentDescription = hardwareStatus.networkKind.name,
+                tint = if (hardwareStatus.networkKind == NetworkKind.OFFLINE) Color(0xFFEF4444) else palette.muted,
+                modifier = Modifier.size(18.dp),
+            )
+
+            // Real USB Flash Drive indicator
+            if (hardwareStatus.usbConnected) {
+                IconButton(
+                    onClick = onOpenUsbMedia,
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(palette.accent.copy(alpha = 0.16f)),
+                ) {
+                    Icon(
+                        Icons.Rounded.Usb,
+                        contentDescription = "Pen Drive USB conectado",
+                        tint = palette.accent,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+
             if (updateAvailable) {
                 Row(
                     modifier = Modifier
@@ -226,13 +332,13 @@ fun TvTopLauncherBar(
                         .clickable(onClick = onOpenSettings)
                         .padding(horizontal = 10.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
                 ) {
                     Icon(
                         Icons.Rounded.SystemUpdate,
                         contentDescription = "Atualização",
                         tint = palette.accent,
-                        modifier = Modifier.size(16.dp),
+                        modifier = Modifier.size(15.dp),
                     )
                     Text(
                         text = "v$latestVersion",
@@ -255,7 +361,7 @@ fun TvTopLauncherBar(
             IconButton(
                 onClick = onOpenSettings,
                 modifier = Modifier
-                    .size(40.dp)
+                    .size(38.dp)
                     .clip(RoundedCornerShape(10.dp))
                     .background(palette.panel.copy(alpha = 0.8f)),
             ) {
@@ -263,7 +369,7 @@ fun TvTopLauncherBar(
                     Icons.Rounded.Settings,
                     contentDescription = "Ajustes",
                     tint = palette.text,
-                    modifier = Modifier.size(20.dp),
+                    modifier = Modifier.size(19.dp),
                 )
             }
         }
@@ -310,8 +416,13 @@ private data class BuiltInTvModule(
 )
 
 /**
- * 10-Foot TV Launcher Home Screen matching the Web Viewer's Cinema Spotlight Hero,
- * Central Embutida module grid, Seus Apps do TV Box rail, and embedded live shelves.
+ * 10-Foot TV Launcher Home Screen:
+ * 1. Cinema Spotlight Hero (initial D-Pad focus + weather + launcher status)
+ * 2. Optional USB Connected Banner & Auto-Update Banner
+ * 3. Continuar Assistindo & Recentes (1-click resume)
+ * 4. Central Embutida (10-foot focus-scaled D-Pad cards)
+ * 5. Seus Apps do TV Box (real Android app icons + pinned favorites first)
+ * 6. Zapping Rápido · IPTV & Rádios + Placar da Bola
  */
 @Composable
 fun TvLauncherHomeScreen(
@@ -324,21 +435,43 @@ fun TvLauncherHomeScreen(
     quickRadios: List<RadioStation>,
     quickChannels: List<IptvChannel>,
     installedApps: List<InstalledTvApp>,
+    pinnedAppPackages: Set<String> = emptySet(),
+    recentHistory: List<RecentMediaItem> = emptyList(),
+    weather: WeatherSummary? = null,
+    hardwareStatus: SystemHardwareStatus = SystemHardwareStatus(),
     launcherStatus: LauncherStatus,
     updateInfo: AppUpdateInfo?,
     isWide: Boolean,
     onOpenTab: (AndroidTab) -> Unit,
     onOpenVideos: () -> Unit,
+    onOpenSearch: () -> Unit = {},
     onOpenSettings: () -> Unit,
     onOpenNowPlaying: () -> Unit,
     onTogglePlayPause: () -> Unit,
     onPlayChannel: (IptvChannel) -> Unit,
     onPlayRadio: (RadioStation) -> Unit,
+    onResumeRecent: (RecentMediaItem) -> Unit = {},
     onLaunchApp: (String) -> Unit,
     onRequestDefaultLauncher: () -> Unit,
     onCycleWallpaper: () -> Unit,
 ) {
     val greeting = remember { currentGreeting() }
+    val heroCtaFocusRequester = remember { FocusRequester() }
+
+    LaunchedEffect(Unit) {
+        runCatching { heroCtaFocusRequester.requestFocus() }
+    }
+
+    val orderedHomeApps = remember(installedApps, pinnedAppPackages) {
+        if (pinnedAppPackages.isEmpty()) {
+            installedApps.take(12)
+        } else {
+            val pinned = installedApps.filter { pinnedAppPackages.contains(it.packageName) }
+            val others = installedApps.filterNot { pinnedAppPackages.contains(it.packageName) }
+            (pinned + others).take(12)
+        }
+    }
+
     val modules = listOf(
         BuiltInTvModule("TV ao Vivo", "Canais + Guia EPG", Icons.Rounded.Tv) { onOpenTab(AndroidTab.IPTV) },
         BuiltInTvModule("Filmes & Séries", "Catálogo sob demanda", Icons.Rounded.Movie) { onOpenTab(AndroidTab.IPTV) },
@@ -349,7 +482,7 @@ fun TvLauncherHomeScreen(
         BuiltInTvModule("Apps da TV", "${installedApps.size} instalados", Icons.Rounded.Apps) { onOpenTab(AndroidTab.APPS) },
         BuiltInTvModule(
             title = "Ajustes & Update",
-            subtitle = if (updateInfo?.updateAvailable == true) "Nova v${updateInfo.latestVersion}!" else "Temas e Launcher",
+            subtitle = if (updateInfo?.updateAvailable == true) "Nova v${updateInfo.latestVersion}!" else "Temas, PIN e Launcher",
             icon = Icons.Rounded.Settings,
         ) { onOpenSettings() },
     )
@@ -362,14 +495,14 @@ fun TvLauncherHomeScreen(
             top = 20.dp,
             bottom = 42.dp,
         ),
-        verticalArrangement = Arrangement.spacedBy(26.dp),
+        verticalArrangement = Arrangement.spacedBy(24.dp),
     ) {
         // 1. CINEMA SPOTLIGHT HERO STAGE
         item {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(if (isWide) 310.dp else 280.dp)
+                    .height(if (isWide) 308.dp else 280.dp)
                     .clip(RoundedCornerShape(26.dp))
                     .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(26.dp)),
             ) {
@@ -429,12 +562,18 @@ fun TvLauncherHomeScreen(
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.Bold,
                             )
-                            Text(
-                                text = if (launcherStatus.isLauncherModeActive) {
-                                    "· Modo Lançador Padrão · Barra de status oculta"
+                            val contextLine = buildString {
+                                if (weather != null) {
+                                    append("· ${weather.tempC}°C ${weather.condition} em ${weather.city} ")
+                                }
+                                if (launcherStatus.isLauncherModeActive) {
+                                    append("· Modo Lançador Padrão")
                                 } else {
-                                    "· Android TV Box · v3.1.0"
-                                },
+                                    append("· Android TV Box · v3.2.0")
+                                }
+                            }
+                            Text(
+                                text = contextLine,
                                 color = Color(0xFFD4D4D8),
                                 fontSize = 12.sp,
                                 maxLines = 1,
@@ -490,7 +629,7 @@ fun TvLauncherHomeScreen(
                                 lineHeight = if (isWide) 36.sp else 28.sp,
                             )
                             Text(
-                                text = "Canais IPTV, filmes, séries, rádios, músicas Hi-Fi, esportes ao vivo, USB e seus apps Android reunidos em um só lançador.",
+                                text = "Canais IPTV com zapping rápido, filmes, séries, rádios, músicas Hi-Fi, busca por voz, USB e seus apps Android reunidos em um só lançador.",
                                 color = Color(0xFFE4E4E7),
                                 fontSize = 13.sp,
                                 lineHeight = 18.sp,
@@ -500,11 +639,12 @@ fun TvLauncherHomeScreen(
                             )
                             Spacer(Modifier.height(4.dp))
                             Row(
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Button(
                                     onClick = { onOpenTab(AndroidTab.IPTV) },
+                                    modifier = Modifier.focusRequester(heroCtaFocusRequester),
                                     shape = RoundedCornerShape(12.dp),
                                     colors = ButtonDefaults.buttonColors(
                                         containerColor = palette.accent,
@@ -518,11 +658,25 @@ fun TvLauncherHomeScreen(
                                 }
 
                                 OutlinedButton(
-                                    onClick = onRequestDefaultLauncher,
+                                    onClick = onOpenSearch,
                                     shape = RoundedCornerShape(12.dp),
-                                    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
+                                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                                     colors = ButtonDefaults.outlinedButtonColors(
                                         containerColor = Color.White.copy(alpha = 0.14f),
+                                        contentColor = Color.White,
+                                    ),
+                                ) {
+                                    Icon(Icons.Rounded.Mic, contentDescription = null, tint = palette.accent, modifier = Modifier.size(17.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Buscar / Voz", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                                }
+
+                                OutlinedButton(
+                                    onClick = onRequestDefaultLauncher,
+                                    shape = RoundedCornerShape(12.dp),
+                                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                                    colors = ButtonDefaults.outlinedButtonColors(
+                                        containerColor = Color.White.copy(alpha = 0.10f),
                                         contentColor = Color.White,
                                     ),
                                 ) {
@@ -530,11 +684,11 @@ fun TvLauncherHomeScreen(
                                         Icons.Rounded.Home,
                                         contentDescription = null,
                                         tint = if (launcherStatus.isDefaultHome) palette.accent else Color.White,
-                                        modifier = Modifier.size(18.dp),
+                                        modifier = Modifier.size(17.dp),
                                     )
-                                    Spacer(Modifier.width(8.dp))
+                                    Spacer(Modifier.width(6.dp))
                                     Text(
-                                        text = if (launcherStatus.isDefaultHome) "Lançador Padrão Ativo" else "Definir como Launcher Padrão",
+                                        text = if (launcherStatus.isDefaultHome) "Launcher Padrão" else "Definir Padrão",
                                         fontWeight = FontWeight.SemiBold,
                                         fontSize = 13.sp,
                                     )
@@ -607,6 +761,55 @@ fun TvLauncherHomeScreen(
             }
         }
 
+        // Optional USB Flash Drive Connected Strip
+        if (hardwareStatus.usbConnected) {
+            item {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(palette.panel)
+                        .border(1.dp, palette.accent.copy(alpha = 0.45f), RoundedCornerShape(16.dp))
+                        .padding(horizontal = 18.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Icon(Icons.Rounded.Usb, contentDescription = null, tint = palette.accent, modifier = Modifier.size(22.dp))
+                        Column {
+                            Text(
+                                text = "Pen Drive USB detectado (${hardwareStatus.usbLabel.ifBlank { "Externo" }})",
+                                color = palette.text,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 14.sp,
+                            )
+                            Text(
+                                text = "Acesse suas músicas e vídeos diretamente do armazenamento removível.",
+                                color = palette.muted,
+                                fontSize = 12.sp,
+                            )
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = { onOpenTab(AndroidTab.MUSIC) }, shape = RoundedCornerShape(10.dp)) {
+                            Text("Músicas", color = palette.text, fontSize = 12.sp)
+                        }
+                        Button(
+                            onClick = onOpenVideos,
+                            shape = RoundedCornerShape(10.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = palette.accent),
+                        ) {
+                            Text("Vídeos", color = if (palette.isLight) Color.White else Color(0xFF080A0C), fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                        }
+                    }
+                }
+            }
+        }
+
         // Optional Auto-Update Available Strip right below Hero
         val pendingUpdate = updateInfo?.takeIf { it.updateAvailable }
         if (pendingUpdate != null) {
@@ -666,7 +869,99 @@ fun TvLauncherHomeScreen(
             }
         }
 
-        // 2. CENTRAL EMBUTIDA (10-Foot Focus Modules Grid)
+        // 2. CONTINUAR ASSISTINDO & RECENTES
+        if (recentHistory.isNotEmpty()) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Icon(Icons.Rounded.History, contentDescription = null, tint = palette.accent, modifier = Modifier.size(20.dp))
+                            Text(
+                                text = "Continuar Assistindo & Recentes",
+                                color = palette.text,
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+                        Text(
+                            text = "1 clique para retomar",
+                            color = palette.muted,
+                            fontSize = 12.sp,
+                        )
+                    }
+
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        items(recentHistory.take(8), key = { "${it.kind}:${it.id}" }) { rec ->
+                            var focused by remember { mutableStateOf(false) }
+                            val scale by animateFloatAsState(if (focused) 1.04f else 1f, label = "recentScale")
+                            val kindIcon = when (rec.kind) {
+                                "iptv" -> Icons.Rounded.Tv
+                                "radio" -> Icons.Rounded.Radio
+                                "video" -> Icons.Rounded.Movie
+                                else -> Icons.Rounded.LibraryMusic
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .width(236.dp)
+                                    .graphicsLayer {
+                                        scaleX = scale
+                                        scaleY = scale
+                                    }
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(if (focused) palette.elevated else palette.panel)
+                                    .onFocusChanged { focused = it.isFocused }
+                                    .border(
+                                        width = if (focused) 2.dp else 1.dp,
+                                        color = if (focused) palette.accent else palette.text.copy(alpha = 0.08f),
+                                        shape = RoundedCornerShape(16.dp),
+                                    )
+                                    .clickable { onResumeRecent(rec) }
+                                    .focusable()
+                                    .padding(14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(40.dp)
+                                        .clip(RoundedCornerShape(11.dp))
+                                        .background(palette.accent.copy(alpha = 0.16f)),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(kindIcon, contentDescription = null, tint = palette.accent, modifier = Modifier.size(20.dp))
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = rec.title,
+                                        color = palette.text,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 13.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = rec.subtitle.ifBlank { "Retomar agora" },
+                                        color = palette.muted,
+                                        fontSize = 11.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 3. CENTRAL EMBUTIDA (10-Foot Focus Modules Grid)
         item {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(
@@ -681,7 +976,7 @@ fun TvLauncherHomeScreen(
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
-                        text = "Use as setas do controle remoto e OK para abrir",
+                        text = "Setas navegam · OK abre · Menu abre Ajustes",
                         color = palette.muted,
                         fontSize = 12.sp,
                     )
@@ -711,7 +1006,7 @@ fun TvLauncherHomeScreen(
             }
         }
 
-        // 3. SEUS APPS DO TV BOX (Real Installed Android TV Apps)
+        // 4. SEUS APPS DO TV BOX (Real Android Icons + Pinned Favorites First)
         item {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(
@@ -720,13 +1015,13 @@ fun TvLauncherHomeScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = "Seus Apps do TV Box",
+                        text = if (pinnedAppPackages.isNotEmpty()) "Apps Fixados & TV Box" else "Seus Apps do TV Box",
                         color = palette.text,
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
-                        text = "Ver todos (${installedApps.size})",
+                        text = "Gerenciar e fixar (${installedApps.size})",
                         color = palette.accent,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -738,19 +1033,25 @@ fun TvLauncherHomeScreen(
                 }
 
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    items(installedApps.take(12), key = { it.packageName }) { app ->
+                    items(orderedHomeApps, key = { it.packageName }) { app ->
                         TvAppLauncherTile(
                             palette = palette,
                             app = app,
+                            isPinned = pinnedAppPackages.contains(app.packageName),
                             onClick = { onLaunchApp(app.packageName) },
                         )
                     }
                     item {
                         var focused by remember { mutableStateOf(false) }
+                        val scale by animateFloatAsState(if (focused) 1.04f else 1f, label = "allAppsScale")
                         Column(
                             modifier = Modifier
                                 .width(148.dp)
-                                .height(116.dp)
+                                .height(118.dp)
+                                .graphicsLayer {
+                                    scaleX = scale
+                                    scaleY = scale
+                                }
                                 .clip(RoundedCornerShape(18.dp))
                                 .background(palette.elevated)
                                 .onFocusChanged { focused = it.isFocused }
@@ -780,7 +1081,7 @@ fun TvLauncherHomeScreen(
             }
         }
 
-        // 4. ZAPPING RÁPIDO · IPTV & RÁDIOS AO VIVO
+        // 5. ZAPPING RÁPIDO · IPTV & RÁDIOS AO VIVO
         if (quickChannels.isNotEmpty() || quickRadios.isNotEmpty()) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -811,11 +1112,16 @@ fun TvLauncherHomeScreen(
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             items(quickChannels.take(10), key = { it.id }) { ch ->
                                 var focused by remember { mutableStateOf(false) }
+                                val scale by animateFloatAsState(if (focused) 1.04f else 1f, label = "chScale")
                                 Row(
                                     modifier = Modifier
-                                        .width(220.dp)
+                                        .width(226.dp)
+                                        .graphicsLayer {
+                                            scaleX = scale
+                                            scaleY = scale
+                                        }
                                         .clip(RoundedCornerShape(14.dp))
-                                        .background(palette.panel)
+                                        .background(if (focused) palette.elevated else palette.panel)
                                         .onFocusChanged { focused = it.isFocused }
                                         .border(
                                             width = if (focused) 2.dp else 1.dp,
@@ -848,11 +1154,16 @@ fun TvLauncherHomeScreen(
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             items(quickRadios.take(8), key = { it.id }) { st ->
                                 var focused by remember { mutableStateOf(false) }
+                                val scale by animateFloatAsState(if (focused) 1.04f else 1f, label = "radScale")
                                 Row(
                                     modifier = Modifier
-                                        .width(220.dp)
+                                        .width(226.dp)
+                                        .graphicsLayer {
+                                            scaleX = scale
+                                            scaleY = scale
+                                        }
                                         .clip(RoundedCornerShape(14.dp))
-                                        .background(palette.panel)
+                                        .background(if (focused) palette.elevated else palette.panel)
                                         .onFocusChanged { focused = it.isFocused }
                                         .border(
                                             width = if (focused) 2.dp else 1.dp,
@@ -878,7 +1189,7 @@ fun TvLauncherHomeScreen(
             }
         }
 
-        // 5. PLACAR DA BOLA EMBEDDED SHELF
+        // 6. PLACAR DA BOLA EMBEDDED SHELF
         if (matches.isNotEmpty()) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -912,11 +1223,16 @@ fun TvLauncherHomeScreen(
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         items(featured, key = { it.id }) { m ->
                             var focused by remember { mutableStateOf(false) }
+                            val scale by animateFloatAsState(if (focused) 1.04f else 1f, label = "matchScale")
                             Column(
                                 modifier = Modifier
                                     .width(250.dp)
+                                    .graphicsLayer {
+                                        scaleX = scale
+                                        scaleY = scale
+                                    }
                                     .clip(RoundedCornerShape(16.dp))
-                                    .background(palette.panel)
+                                    .background(if (focused) palette.elevated else palette.panel)
                                     .onFocusChanged { focused = it.isFocused }
                                     .border(
                                         width = if (focused) 2.dp else 1.dp,
@@ -974,9 +1290,14 @@ private fun TvFocusModuleCard(
     modifier: Modifier = Modifier,
 ) {
     var focused by remember { mutableStateOf(false) }
+    val scale by animateFloatAsState(if (focused) 1.04f else 1f, label = "moduleScale")
     Column(
         modifier = modifier
             .height(114.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
             .clip(RoundedCornerShape(18.dp))
             .background(if (focused) palette.elevated else palette.panel)
             .onFocusChanged { focused = it.isFocused }
@@ -1023,18 +1344,31 @@ private fun TvFocusModuleCard(
 private fun TvAppLauncherTile(
     palette: KPlayerThemePalette,
     app: InstalledTvApp,
+    isPinned: Boolean = false,
+    onTogglePin: (() -> Unit)? = null,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var focused by remember { mutableStateOf(false) }
+    val scale by animateFloatAsState(if (focused) 1.04f else 1f, label = "appTileScale")
     val badgeColor = remember(app.packageName) {
         val idx = (app.packageName.hashCode() and 0x7FFFFFFF) % APP_BADGE_COLORS.size
         APP_BADGE_COLORS[idx]
     }
+    val realIconBitmap = remember(app.packageName, app.icon) {
+        runCatching {
+            app.icon?.toBitmap(width = 96, height = 96)?.asImageBitmap()
+        }.getOrNull()
+    }
+
     Column(
         modifier = modifier
-            .width(156.dp)
-            .height(116.dp)
+            .width(158.dp)
+            .height(118.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
             .clip(RoundedCornerShape(18.dp))
             .background(if (focused) palette.elevated else palette.panel)
             .onFocusChanged { focused = it.isFocused }
@@ -1048,19 +1382,60 @@ private fun TvAppLauncherTile(
             .padding(14.dp),
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
-        Box(
-            modifier = Modifier
-                .size(42.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(badgeColor),
-            contentAlignment = Alignment.Center,
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.Top,
         ) {
-            Text(
-                text = app.label.take(2).uppercase(),
-                color = Color.White,
-                fontWeight = FontWeight.ExtraBold,
-                fontSize = 15.sp,
-            )
+            if (realIconBitmap != null) {
+                Image(
+                    bitmap = realIconBitmap,
+                    contentDescription = app.label,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(RoundedCornerShape(12.dp)),
+                )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(badgeColor),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = app.label.take(2).uppercase(),
+                        color = Color.White,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 15.sp,
+                    )
+                }
+            }
+
+            if (onTogglePin != null) {
+                IconButton(
+                    onClick = onTogglePin,
+                    modifier = Modifier
+                        .size(30.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(if (isPinned) palette.accent.copy(alpha = 0.18f) else palette.elevated),
+                ) {
+                    Icon(
+                        Icons.Rounded.PushPin,
+                        contentDescription = if (isPinned) "Remover dos fixados" else "Fixar na tela inicial",
+                        tint = if (isPinned) palette.accent else palette.muted,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+            } else if (isPinned) {
+                Icon(
+                    Icons.Rounded.PushPin,
+                    contentDescription = "Fixado",
+                    tint = palette.accent.copy(alpha = 0.75f),
+                    modifier = Modifier.size(14.dp),
+                )
+            }
         }
         Column {
             Text(
@@ -1082,17 +1457,27 @@ private fun TvAppLauncherTile(
 }
 
 /**
- * Full TV Apps Drawer Grid Screen matching TvAppsDrawerView.tsx.
+ * Full TV Apps Drawer Grid Screen with Real Icons + Pin/Unpin Favorites.
  */
 @Composable
 fun TvAppsGridScreen(
     palette: KPlayerThemePalette,
     installedApps: List<InstalledTvApp>,
+    pinnedAppPackages: Set<String> = emptySet(),
     launcherStatus: LauncherStatus,
     gridColumns: Int,
+    onTogglePinApp: (String) -> Unit = {},
     onLaunchApp: (String) -> Unit,
     onRequestDefaultLauncher: () -> Unit,
 ) {
+    val sortedApps = remember(installedApps, pinnedAppPackages) {
+        installedApps.sortedWith(
+            compareByDescending<InstalledTvApp> { pinnedAppPackages.contains(it.packageName) }
+                .thenByDescending { it.isLeanback }
+                .thenBy { it.label.lowercase() },
+        )
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -1112,7 +1497,7 @@ fun TvAppsGridScreen(
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
-                    text = "${installedApps.size} aplicativos detectados no sistema",
+                    text = "${installedApps.size} detectados · ${pinnedAppPackages.size} fixado(s) na tela inicial",
                     color = palette.muted,
                     fontSize = 12.sp,
                 )
@@ -1138,14 +1523,214 @@ fun TvAppsGridScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            items(installedApps, key = { it.packageName }) { app ->
+            items(sortedApps, key = { it.packageName }) { app ->
                 TvAppLauncherTile(
                     palette = palette,
                     app = app,
+                    isPinned = pinnedAppPackages.contains(app.packageName),
+                    onTogglePin = { onTogglePinApp(app.packageName) },
                     onClick = { onLaunchApp(app.packageName) },
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
+        }
+    }
+}
+
+/**
+ * Unified Global Search Overlay with Android TV Remote Voice Microphone support.
+ * Searches IPTV channels, Online Radios, Local Music, Local Videos, and Installed Apps.
+ */
+@Composable
+fun TvGlobalSearchOverlay(
+    palette: KPlayerThemePalette,
+    initialQuery: String,
+    channels: List<IptvChannel>,
+    radios: List<RadioStation>,
+    tracks: List<AudioTrack>,
+    videos: List<VideoItem>,
+    apps: List<InstalledTvApp>,
+    onStartVoiceSearch: () -> Unit,
+    onPlayChannel: (IptvChannel) -> Unit,
+    onPlayRadio: (RadioStation) -> Unit,
+    onPlayTrack: (AudioTrack) -> Unit,
+    onPlayVideo: (VideoItem) -> Unit,
+    onLaunchApp: (String) -> Unit,
+    onClose: () -> Unit,
+) {
+    var query by remember(initialQuery) { mutableStateOf(initialQuery) }
+    val q = query.trim().lowercase()
+
+    val matchedChannels = remember(q, channels) {
+        if (q.isBlank()) channels.take(6) else channels.filter { it.name.lowercase().contains(q) || it.group.lowercase().contains(q) }.take(8)
+    }
+    val matchedRadios = remember(q, radios) {
+        if (q.isBlank()) radios.take(5) else radios.filter { it.name.lowercase().contains(q) || it.country.lowercase().contains(q) }.take(6)
+    }
+    val matchedTracks = remember(q, tracks) {
+        if (q.isBlank()) tracks.take(5) else tracks.filter { it.title.lowercase().contains(q) || it.artist.lowercase().contains(q) }.take(6)
+    }
+    val matchedVideos = remember(q, videos) {
+        if (q.isBlank()) videos.take(4) else videos.filter { it.title.lowercase().contains(q) }.take(6)
+    }
+    val matchedApps = remember(q, apps) {
+        if (q.isBlank()) apps.take(6) else apps.filter { it.label.lowercase().contains(q) || it.packageName.lowercase().contains(q) }.take(8)
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.86f))
+            .padding(horizontal = 32.dp, vertical = 24.dp),
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        Column(
+            modifier = Modifier
+                .widthIn(max = 920.dp)
+                .fillMaxSize()
+                .clip(RoundedCornerShape(24.dp))
+                .background(palette.bg)
+                .border(1.dp, palette.accent.copy(alpha = 0.35f), RoundedCornerShape(24.dp))
+                .padding(22.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    placeholder = { Text("Buscar canais IPTV, filmes, rádios, músicas ou apps...") },
+                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = palette.accent) },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f),
+                )
+                Button(
+                    onClick = onStartVoiceSearch,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = palette.accent),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+                ) {
+                    Icon(Icons.Rounded.Mic, contentDescription = "Busca por voz", tint = if (palette.isLight) Color.White else Color(0xFF080A0C))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Voz", color = if (palette.isLight) Color.White else Color(0xFF080A0C), fontWeight = FontWeight.Bold)
+                }
+                IconButton(onClick = onClose) {
+                    Icon(Icons.Rounded.Close, contentDescription = "Fechar busca", tint = palette.text)
+                }
+            }
+
+            LazyColumn(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                if (matchedChannels.isNotEmpty()) {
+                    item { Text("Canais IPTV (${matchedChannels.size})", color = palette.accent, fontWeight = FontWeight.Bold, fontSize = 13.sp) }
+                    items(matchedChannels, key = { "ch:${it.id}" }) { ch ->
+                        SearchResultRow(
+                            palette = palette,
+                            icon = Icons.Rounded.Tv,
+                            title = ch.name,
+                            subtitle = ch.epgNow?.title ?: ch.group.ifBlank { "IPTV ao vivo" },
+                            onClick = { onPlayChannel(ch); onClose() },
+                        )
+                    }
+                }
+                if (matchedApps.isNotEmpty()) {
+                    item { Text("Apps do TV Box (${matchedApps.size})", color = palette.accent, fontWeight = FontWeight.Bold, fontSize = 13.sp) }
+                    items(matchedApps, key = { "app:${it.packageName}" }) { app ->
+                        SearchResultRow(
+                            palette = palette,
+                            icon = Icons.Rounded.Apps,
+                            title = app.label,
+                            subtitle = if (app.isLeanback) "Android TV" else "App Android",
+                            onClick = { onLaunchApp(app.packageName); onClose() },
+                        )
+                    }
+                }
+                if (matchedRadios.isNotEmpty()) {
+                    item { Text("Rádios Online (${matchedRadios.size})", color = palette.accent, fontWeight = FontWeight.Bold, fontSize = 13.sp) }
+                    items(matchedRadios, key = { "rad:${it.id}" }) { st ->
+                        SearchResultRow(
+                            palette = palette,
+                            icon = Icons.Rounded.Radio,
+                            title = st.name,
+                            subtitle = "${st.country} · ${st.codec}",
+                            onClick = { onPlayRadio(st); onClose() },
+                        )
+                    }
+                }
+                if (matchedTracks.isNotEmpty()) {
+                    item { Text("Músicas Locais (${matchedTracks.size})", color = palette.accent, fontWeight = FontWeight.Bold, fontSize = 13.sp) }
+                    items(matchedTracks, key = { "trk:${it.id}" }) { t ->
+                        SearchResultRow(
+                            palette = palette,
+                            icon = Icons.Rounded.LibraryMusic,
+                            title = t.title,
+                            subtitle = "${t.artist} · ${t.format}",
+                            onClick = { onPlayTrack(t); onClose() },
+                        )
+                    }
+                }
+                if (matchedVideos.isNotEmpty()) {
+                    item { Text("Vídeos Locais (${matchedVideos.size})", color = palette.accent, fontWeight = FontWeight.Bold, fontSize = 13.sp) }
+                    items(matchedVideos, key = { "vid:${it.id}" }) { v ->
+                        SearchResultRow(
+                            palette = palette,
+                            icon = Icons.Rounded.Movie,
+                            title = v.title,
+                            subtitle = v.folderName,
+                            onClick = { onPlayVideo(v); onClose() },
+                        )
+                    }
+                }
+                if (matchedChannels.isEmpty() && matchedApps.isEmpty() && matchedRadios.isEmpty() && matchedTracks.isEmpty() && matchedVideos.isEmpty()) {
+                    item {
+                        Text(
+                            text = "Nenhum resultado encontrado para \"$query\".",
+                            color = palette.muted,
+                            fontSize = 14.sp,
+                            modifier = Modifier.padding(vertical = 24.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SearchResultRow(
+    palette: KPlayerThemePalette,
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit,
+) {
+    var focused by remember { mutableStateOf(false) }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(if (focused) palette.elevated else palette.panel)
+            .onFocusChanged { focused = it.isFocused }
+            .border(
+                width = if (focused) 2.dp else 1.dp,
+                color = if (focused) palette.accent else palette.text.copy(alpha = 0.08f),
+                shape = RoundedCornerShape(14.dp),
+            )
+            .clickable(onClick = onClick)
+            .focusable()
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Icon(icon, contentDescription = null, tint = palette.accent, modifier = Modifier.size(20.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, color = palette.text, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(subtitle, color = palette.muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }

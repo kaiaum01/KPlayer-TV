@@ -147,6 +147,23 @@ data class ReleaseHistoryItem(
     val notes: List<String> = emptyList(),
 )
 
+data class WeatherSummary(
+    val city: String,
+    val tempC: Int,
+    val condition: String,
+    val isDay: Boolean = true,
+)
+
+data class RecentMediaItem(
+    val id: String,
+    val kind: String, // iptv | radio | video | music
+    val title: String,
+    val subtitle: String,
+    val url: String = "",
+    val logo: String = "",
+    val timestampMs: Long = System.currentTimeMillis(),
+)
+
 data class AppUpdateInfo(
     val currentVersion: String,
     val latestVersion: String,
@@ -166,7 +183,7 @@ data class AppUpdateInfo(
 val KPLAYER_TERMS_PAGES = listOf(
     TermsPage(
         title = "1. Sobre o KPlayer TV (Android TV Box)",
-        body = "O KPlayer TV v3.1.0 é um lançador e central de mídia independente desenvolvido para Android TV Box e TVs com controle remoto D-Pad. Reproduz arquivos locais e USB de áudio e vídeo com letras sincronizadas (.LRC), equalizador, apps do sistema e auto-update via GitHub Releases.",
+        body = "O KPlayer TV v3.2.0 é um lançador e central de mídia independente desenvolvido para Android TV Box e TVs com controle remoto D-Pad. Reproduz arquivos locais e USB de áudio e vídeo com letras sincronizadas (.LRC), equalizador, busca por voz, apps fixados com ícones reais e auto-update via GitHub Releases.",
     ),
     TermsPage(
         title = "2. Fontes Abertas e Agregadores (IPTV e Rádio)",
@@ -174,10 +191,10 @@ val KPLAYER_TERMS_PAGES = listOf(
     ),
     TermsPage(
         title = "3. Direito de Usar Seu Próprio Link",
-        body = "Com total transparência ao usuário, você tem o direito e a liberdade de inserir seus próprios links e playlists a qualquer momento — adicionando URLs .m3u/.m3u8 diretamente na aba IPTV do Usuário ou importando arquivos locais e de pen drive USB.",
+        body = "Com total transparência ao usuário, você tem o direito e a liberdade de inserir seus próprios links e playlists a qualquer momento — adicionando URLs .m3u/.m3u8 diretamente na aba IPTV do Usuário (com proteção opcional por PIN) ou importando arquivos locais e de pen drive USB.",
     ),
     TermsPage(
         title = "4. Licenças e Privacidade",
-        body = "Código original distribuído sob GPL-2.0-or-later. O aplicativo não exige conta, não coleta telemetria comercial e não exibe anúncios. Rádio Online, IPTV, Placar da Bola e Auto-Update requerem conexão com a internet.",
+        body = "Código original distribuído sob GPL-2.0-or-later. O aplicativo não exige conta, não coleta telemetria comercial e não exibe anúncios. Rádio Online, IPTV, Placar da Bola, Clima e Auto-Update requerem conexão com a internet.",
     ),
 )

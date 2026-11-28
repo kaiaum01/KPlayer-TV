@@ -617,4 +617,58 @@ object NetworkRepository {
             }
         }
     }
+
+    // ==================== LOCAL WEATHER SUMMARY FOR TOP BAR ====================
+
+    private fun describeWmoCode(code: Int): String = when (code) {
+        0 -> "Céu limpo"
+        1, 2 -> "Parcialmente nublado"
+        3 -> "Nublado"
+        45, 48 -> "Neblina"
+        51, 53, 55, 56, 57 -> "Garoa"
+        61, 63, 65, 66, 67, 80, 81, 82 -> "Chuva"
+        71, 73, 75, 77 -> "Neve"
+        95, 96, 99 -> "Tempestade"
+        else -> "Tempo estável"
+    }
+
+    suspend fun fetchLocalWeatherSummary(): WeatherSummary? = withContext(Dispatchers.IO) {
+        var city = "São Paulo"
+        var lat = -23.5505
+        var lon = -46.6333
+
+        val geoRaw = fetchText("https://ipwho.is/")
+        if (!geoRaw.isNullOrBlank()) {
+            runCatching {
+                val geo = JSONObject(geoRaw)
+                if (geo.optBoolean("success", true)) {
+                    val c = geo.optString("city", "").trim()
+                    val la = geo.optDouble("latitude", Double.NaN)
+                    val lo = geo.optDouble("longitude", Double.NaN)
+                    if (c.isNotBlank()) city = c
+                    if (!la.isNaN() && !lo.isNaN()) {
+                        lat = la
+                        lon = lo
+                    }
+                }
+            }
+        }
+
+        val meteoUrl = "https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon&current=temperature_2m,weather_code,is_day&timezone=auto"
+        val meteoRaw = fetchText(meteoUrl) ?: return@withContext null
+        runCatching {
+            val root = JSONObject(meteoRaw)
+            val current = root.optJSONObject("current") ?: return@withContext null
+            val temp = current.optDouble("temperature_2m", Double.NaN)
+            if (temp.isNaN()) return@withContext null
+            val code = current.optInt("weather_code", 0)
+            val isDay = current.optInt("is_day", 1) == 1
+            WeatherSummary(
+                city = city,
+                tempC = kotlin.math.round(temp).toInt(),
+                condition = describeWmoCode(code),
+                isDay = isDay,
+            )
+        }.getOrNull()
+    }
 }

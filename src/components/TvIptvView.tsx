@@ -5,6 +5,7 @@ import {
   FolderPlus,
   Layers,
   Link2,
+  Lock,
   Play,
   RefreshCw,
   Search,
@@ -25,8 +26,10 @@ import { rgbToRgba, themeHairline, tvCardStyle, tvPanelStyle } from './TvMediaVi
 interface TvIptvViewProps {
   theme: KpTheme;
   adultUnlocked: boolean;
+  privateListLocked?: boolean;
+  onVerifyPrivatePin?: (pin: string) => boolean;
   initialSource?: IptvSourceKey;
-  onPlayChannel: (channel: IptvChannel, sourceLabel: string) => void;
+  onPlayChannel: (channel: IptvChannel, sourceLabel: string, queue?: IptvChannel[]) => void;
   notify: (msg: string) => void;
 }
 
@@ -40,10 +43,14 @@ const BASE_SOURCES: Array<{ key: IptvSourceKey; label: string }> = [
 export const TvIptvView: React.FC<TvIptvViewProps> = ({
   theme,
   adultUnlocked,
+  privateListLocked = false,
+  onVerifyPrivatePin,
   initialSource,
   onPlayChannel,
   notify,
 }) => {
+  const [pinInput, setPinInput] = useState('');
+  const [pinError, setPinError] = useState(false);
   const sources = useMemo(
     () =>
       adultUnlocked
@@ -244,9 +251,9 @@ export const TvIptvView: React.FC<TvIptvViewProps> = ({
           : effectiveSource === 'series'
           ? 'Séries IPTV'
           : 'Minhas Listas';
-      onPlayChannel(item, label);
+      onPlayChannel(item, label, items);
     },
-    [effectiveSource, openSeries, onPlayChannel]
+    [effectiveSource, openSeries, onPlayChannel, items]
   );
 
   const handleAddUserUrl = async (e: React.FormEvent) => {
@@ -482,8 +489,73 @@ export const TvIptvView: React.FC<TvIptvViewProps> = ({
         </form>
       )}
 
-      {/* Series Episodes View */}
-      {activeSeries ? (
+      {/* Private List 4-Digit Parental PIN Gate */}
+      {source === 'usuario' && privateListLocked && onVerifyPrivatePin ? (
+        <div
+          className="flex-1 rounded-2xl p-8 flex flex-col items-center justify-center text-center"
+          style={tvPanelStyle(theme)}
+        >
+          <div
+            className="w-16 h-16 rounded-2xl flex items-center justify-center mb-4"
+            style={{ backgroundColor: rgbToRgba(theme.accent, 0.16) }}
+          >
+            <Lock className="w-8 h-8" style={{ color: theme.accent }} />
+          </div>
+          <h3 className="text-xl font-bold">Minhas Listas Protegidas por PIN</h3>
+          <p className="text-sm mt-1.5 max-w-md mb-6" style={{ color: theme.muted }}>
+            Digite o PIN parental de 4 dígitos configurado em Ajustes para liberar suas listas privadas.
+          </p>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (onVerifyPrivatePin(pinInput)) {
+                setPinInput('');
+                setPinError(false);
+                notify('Minhas Listas desbloqueadas nesta sessão.');
+              } else {
+                setPinError(true);
+                setPinInput('');
+              }
+            }}
+            className="flex items-center gap-3"
+          >
+            <input
+              type="password"
+              inputMode="numeric"
+              maxLength={4}
+              value={pinInput}
+              onChange={(e) => {
+                setPinInput(e.target.value.replace(/\D/g, '').slice(0, 4));
+                setPinError(false);
+              }}
+              placeholder="••••"
+              className="w-36 px-4 py-3 rounded-xl text-center text-xl font-bold tracking-[0.4em] outline-none tabular-nums"
+              style={{
+                backgroundColor: theme.bg,
+                color: theme.text,
+                border: `1px solid ${pinError ? '#ef4444' : themeHairline(theme, true)}`,
+              }}
+              autoFocus
+            />
+            <button
+              type="submit"
+              disabled={pinInput.length !== 4}
+              className="px-6 py-3 rounded-xl text-sm font-bold disabled:opacity-50"
+              style={{
+                backgroundColor: theme.accent,
+                color: theme.isLight ? '#ffffff' : '#080b0d',
+              }}
+            >
+              Desbloquear
+            </button>
+          </form>
+          {pinError && (
+            <p className="text-xs font-semibold text-red-400 mt-3">
+              PIN incorreto. Tente novamente.
+            </p>
+          )}
+        </div>
+      ) : activeSeries ? (
         <div className="flex-1 min-h-0 flex flex-col">
           <div className="flex items-center justify-between gap-4 mb-5">
             <div className="flex items-center gap-4 min-w-0">

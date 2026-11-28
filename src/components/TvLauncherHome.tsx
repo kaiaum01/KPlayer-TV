@@ -4,6 +4,7 @@ import {
   CloudSun,
   Film,
   HardDrive,
+  History,
   Home,
   Music2,
   Newspaper,
@@ -22,6 +23,7 @@ import type {
   MediaTrack,
   NewsArticle,
   RadioStation,
+  RecentMediaItem,
   WeatherData,
 } from '../types';
 import { describeWeatherCode, formatWeatherLocationShort } from '../utils/weather';
@@ -69,6 +71,7 @@ export const TvLauncherHome: React.FC<{
   quickChannels: IptvChannel[];
   quickRadios: RadioStation[];
   pinnedApps: PinnedTvApp[];
+  recentHistory: RecentMediaItem[];
   activeTrack: MediaTrack | null;
   activeRadio: RadioStation | null;
   isAudioPlaying: boolean;
@@ -76,6 +79,8 @@ export const TvLauncherHome: React.FC<{
   onNavigate: (target: LauncherTarget) => void;
   onPlayChannel: (ch: IptvChannel) => void;
   onPlayRadio: (st: RadioStation) => void;
+  onResumeRecent: (item: RecentMediaItem) => void;
+  onClearRecent: () => void;
   onToggleAudioPlay: () => void;
   onLaunchTvApp: (app: PinnedTvApp) => void;
   onOpenDefaultSetup: () => void;
@@ -90,6 +95,7 @@ export const TvLauncherHome: React.FC<{
   quickChannels,
   quickRadios,
   pinnedApps,
+  recentHistory,
   activeTrack,
   activeRadio,
   isAudioPlaying,
@@ -97,6 +103,8 @@ export const TvLauncherHome: React.FC<{
   onNavigate,
   onPlayChannel,
   onPlayRadio,
+  onResumeRecent,
+  onClearRecent,
   onToggleAudioPlay,
   onLaunchTvApp,
   onOpenDefaultSetup,
@@ -281,6 +289,83 @@ export const TvLauncherHome: React.FC<{
           )}
         </div>
       </section>
+
+      {/* 1.5 CONTINUE WATCHING & RECENTS RAIL */}
+      {recentHistory.length > 0 && (
+        <section className="space-y-3.5">
+          <div className="flex items-center justify-between gap-4">
+            <h2 className="text-lg font-bold tracking-tight flex items-center gap-2">
+              <History className="w-5 h-5" style={{ color: theme.accent }} />
+              Continuar Assistindo & Recentes
+            </h2>
+            <button
+              type="button"
+              onClick={onClearRecent}
+              className="text-xs font-semibold hover:underline whitespace-nowrap"
+              style={{ color: theme.muted }}
+            >
+              Limpar histórico
+            </button>
+          </div>
+          <div className="flex items-stretch gap-3.5 overflow-x-auto pb-2">
+            {recentHistory.map((item) => {
+              const kindLabel =
+                item.kind === 'iptv'
+                  ? 'TV ao Vivo'
+                  : item.kind === 'radio'
+                  ? 'Rádio'
+                  : item.kind === 'video'
+                  ? 'Vídeo'
+                  : 'Música';
+              const KindIcon =
+                item.kind === 'iptv'
+                  ? Tv
+                  : item.kind === 'radio'
+                  ? Radio
+                  : item.kind === 'video'
+                  ? Film
+                  : Music2;
+              return (
+                <button
+                  key={`${item.kind}-${item.id}`}
+                  type="button"
+                  onClick={() => onResumeRecent(item)}
+                  className="w-60 shrink-0 rounded-2xl p-4 text-left flex items-center gap-3.5 transition-all duration-200 hover:scale-[1.03] focus-visible:scale-[1.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                  style={{
+                    backgroundColor: theme.panel,
+                    border: `1px solid ${themeHairline(theme)}`,
+                  }}
+                >
+                  <div
+                    className="w-11 h-11 rounded-xl shrink-0 overflow-hidden flex items-center justify-center"
+                    style={{ backgroundColor: rgbToRgba(theme.accent, 0.14) }}
+                  >
+                    {item.artworkUrl ? (
+                      <img
+                        src={item.artworkUrl}
+                        alt={item.title}
+                        referrerPolicy="no-referrer"
+                        className="w-full h-full object-contain p-1"
+                      />
+                    ) : (
+                      <KindIcon className="w-5 h-5" style={{ color: theme.accent }} />
+                    )}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="text-[11px] font-bold" style={{ color: theme.accent }}>
+                      {kindLabel}
+                    </div>
+                    <div className="text-sm font-bold truncate">{item.title}</div>
+                    <div className="text-xs truncate" style={{ color: theme.muted }}>
+                      {item.subtitle || 'Retomar agora'}
+                    </div>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       {/* 2. EMBEDDED LAUNCHER MODULES RAIL (Android TV 10-Foot Focus Cards) */}
       <section className="space-y-4">
@@ -614,7 +699,7 @@ export const TvLauncherHome: React.FC<{
         style={{ borderColor: themeHairline(theme), color: theme.muted }}
       >
         <div>
-          KPlayer TV Launcher v3.1.0 · Controle remoto: Setas navegam · OK abre · ESC volta ao Início · / Busca global · S Modo Ambiente
+          KPlayer TV Launcher v3.2.0 · Controle remoto: Setas navegam · OK abre · ESC volta ao Início · / Busca global · S Modo Ambiente
         </div>
         <button
           type="button"

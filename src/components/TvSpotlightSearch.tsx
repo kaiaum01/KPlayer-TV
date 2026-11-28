@@ -1,15 +1,29 @@
-import React, { useMemo, useState } from 'react';
-import { AppWindow, Music2, Newspaper, Radio, Search, Trophy, Tv, X } from 'lucide-react';
+import React, { useMemo, useRef, useState } from 'react';
+import { AppWindow, Film, Mic, MicOff, Music2, Newspaper, Radio, Search, Trophy, Tv, X } from 'lucide-react';
 import type { KpTheme } from '../themes';
 import type { FootballMatch, IptvChannel, MediaTrack, NewsArticle, RadioStation } from '../types';
 import type { LauncherTarget, PinnedTvApp } from './TvLauncherHome';
-import { themeHairline, tvCardStyle, tvPanelStyle } from './TvMediaVisuals';
+import { rgbToRgba, themeHairline, tvCardStyle, tvPanelStyle } from './TvMediaVisuals';
+
+interface SpeechRecognitionInstance {
+  lang: string;
+  interimResults: boolean;
+  maxAlternatives: number;
+  onresult: ((event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+  onerror: (() => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+}
+
+type SpeechRecognitionCtor = new () => SpeechRecognitionInstance;
 
 export const TvSpotlightSearch: React.FC<{
   theme: KpTheme;
   channels: IptvChannel[];
   radios: RadioStation[];
   tracks: MediaTrack[];
+  videos?: MediaTrack[];
   matches: FootballMatch[];
   headlines: NewsArticle[];
   apps: PinnedTvApp[];
@@ -17,6 +31,7 @@ export const TvSpotlightSearch: React.FC<{
   onPlayChannel: (ch: IptvChannel) => void;
   onPlayRadio: (st: RadioStation) => void;
   onPlayTrack: (t: MediaTrack) => void;
+  onPlayVideo?: (v: MediaTrack) => void;
   onLaunchApp: (a: PinnedTvApp) => void;
   onNavigate: (target: LauncherTarget) => void;
 }> = ({
@@ -24,6 +39,7 @@ export const TvSpotlightSearch: React.FC<{
   channels,
   radios,
   tracks,
+  videos = [],
   matches,
   headlines,
   apps,
@@ -31,11 +47,54 @@ export const TvSpotlightSearch: React.FC<{
   onPlayChannel,
   onPlayRadio,
   onPlayTrack,
+  onPlayVideo,
   onLaunchApp,
   onNavigate,
 }) => {
   const [query, setQuery] = useState('');
+  const [listening, setListening] = useState(false);
+  const recognitionRef = useRef<SpeechRecognitionInstance | null>(null);
   const q = query.trim().toLowerCase();
+
+  const speechSupported = useMemo(() => {
+    if (typeof window === 'undefined') return false;
+    const w = window as unknown as {
+      SpeechRecognition?: SpeechRecognitionCtor;
+      webkitSpeechRecognition?: SpeechRecognitionCtor;
+    };
+    return Boolean(w.SpeechRecognition || w.webkitSpeechRecognition);
+  }, []);
+
+  const toggleVoiceSearch = () => {
+    if (listening) {
+      recognitionRef.current?.stop();
+      setListening(false);
+      return;
+    }
+    const w = window as unknown as {
+      SpeechRecognition?: SpeechRecognitionCtor;
+      webkitSpeechRecognition?: SpeechRecognitionCtor;
+    };
+    const Ctor = w.SpeechRecognition || w.webkitSpeechRecognition;
+    if (!Ctor) return;
+    try {
+      const rec = new Ctor();
+      rec.lang = 'pt-BR';
+      rec.interimResults = false;
+      rec.maxAlternatives = 1;
+      rec.onresult = (ev) => {
+        const spoken = ev.results?.[0]?.[0]?.transcript?.trim();
+        if (spoken) setQuery(spoken);
+      };
+      rec.onerror = () => setListening(false);
+      rec.onend = () => setListening(false);
+      recognitionRef.current = rec;
+      setListening(true);
+      rec.start();
+    } catch {
+      setListening(false);
+    }
+  };
 
   const matchedChannels = useMemo(
     () => (q ? channels.filter((c) => c.name.toLowerCase().includes(q) || c.group.toLowerCase().includes(q)).slice(0, 6) : channels.slice(0, 4)),
@@ -48,6 +107,10 @@ export const TvSpotlightSearch: React.FC<{
   const matchedTracks = useMemo(
     () => (q ? tracks.filter((t) => t.title.toLowerCase().includes(q) || t.artist.toLowerCase().includes(q)).slice(0, 5) : tracks.slice(0, 3)),
     [tracks, q]
+  );
+  const matchedVideos = useMemo(
+    () => (q ? videos.filter((v) => v.title.toLowerCase().includes(q)).slice(0, 4) : videos.slice(0, 2)),
+    [videos, q]
   );
   const matchedApps = useMemo(
     () => (q ? apps.filter((a) => a.name.toLowerCase().includes(q) || a.category.toLowerCase().includes(q)).slice(0, 5) : apps.slice(0, 4)),
@@ -66,6 +129,7 @@ export const TvSpotlightSearch: React.FC<{
     matchedChannels.length +
       matchedRadios.length +
       matchedTracks.length +
+      matchedVideos.length +
       matchedApps.length +
       matchedMatches.length +
       matchedNews.length >
@@ -90,11 +154,30 @@ export const TvSpotlightSearch: React.FC<{
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Buscar canais IPTV, rádios, músicas, jogos, notícias ou apps da TV..."
+            placeholder={
+              listening
+                ? 'Ouvindo comando de voz na TV...'
+                : 'Buscar canais IPTV, rádios, músicas, vídeos, jogos ou apps da TV...'
+            }
             className="flex-1 bg-transparent text-base outline-none"
             style={{ color: theme.text }}
             autoFocus
           />
+          {speechSupported && (
+            <button
+              type="button"
+              onClick={toggleVoiceSearch}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors shrink-0"
+              style={{
+                backgroundColor: listening ? theme.accent : rgbToRgba(theme.accent, 0.14),
+                color: listening ? (theme.isLight ? '#ffffff' : '#080a0c') : theme.accent,
+              }}
+              title="Busca por voz (microfone do controle)"
+            >
+              {listening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
+              {listening ? 'Ouvindo...' : 'Voz'}
+            </button>
+          )}
           <button
             type="button"
             onClick={onClose}
@@ -127,7 +210,7 @@ export const TvSpotlightSearch: React.FC<{
                       onPlayChannel(ch);
                       onClose();
                     }}
-                    className="px-3.5 py-2.5 rounded-xl text-left text-sm font-semibold truncate"
+                    className="px-3.5 py-2.5 rounded-xl text-left text-sm font-semibold truncate focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
                     style={tvCardStyle(theme, false)}
                   >
                     {ch.name}
@@ -152,7 +235,7 @@ export const TvSpotlightSearch: React.FC<{
                       onLaunchApp(app);
                       onClose();
                     }}
-                    className="px-3.5 py-2 rounded-xl text-sm font-semibold"
+                    className="px-3.5 py-2 rounded-xl text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
                     style={tvCardStyle(theme, false)}
                   >
                     {app.name}
@@ -177,10 +260,35 @@ export const TvSpotlightSearch: React.FC<{
                       onPlayRadio(r);
                       onClose();
                     }}
-                    className="px-3.5 py-2.5 rounded-xl text-left text-sm font-semibold truncate"
+                    className="px-3.5 py-2.5 rounded-xl text-left text-sm font-semibold truncate focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
                     style={tvCardStyle(theme, false)}
                   >
                     {r.name}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {matchedVideos.length > 0 && onPlayVideo && (
+            <div className="space-y-2">
+              <div className="text-xs font-semibold flex items-center gap-1.5" style={{ color: theme.muted }}>
+                <Film className="w-3.5 h-3.5" style={{ color: theme.accent }} />
+                Vídeos Locais
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {matchedVideos.map((v) => (
+                  <button
+                    key={v.id}
+                    type="button"
+                    onClick={() => {
+                      onPlayVideo(v);
+                      onClose();
+                    }}
+                    className="px-3.5 py-2.5 rounded-xl text-left text-sm font-semibold truncate focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                    style={tvCardStyle(theme, false)}
+                  >
+                    {v.title}
                   </button>
                 ))}
               </div>
@@ -202,7 +310,7 @@ export const TvSpotlightSearch: React.FC<{
                       onPlayTrack(t);
                       onClose();
                     }}
-                    className="px-3.5 py-2.5 rounded-xl text-left text-sm font-semibold truncate"
+                    className="px-3.5 py-2.5 rounded-xl text-left text-sm font-semibold truncate focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
                     style={tvCardStyle(theme, false)}
                   >
                     {t.title} · <span style={{ color: theme.muted }}>{t.artist}</span>

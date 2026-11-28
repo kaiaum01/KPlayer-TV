@@ -210,6 +210,18 @@ export interface PlaybackHistoryEntry {
   playedAt: number;
 }
 
+export interface RecentMediaItem {
+  id: string;
+  kind: 'iptv' | 'radio' | 'video' | 'music';
+  title: string;
+  subtitle: string;
+  streamUrl: string;
+  artworkUrl?: string;
+  isLive?: boolean;
+  fallbackUrls?: string[];
+  playedAt: number;
+}
+
 export type WeatherMode = 'unset' | 'ip' | 'manual';
 
 export interface WeatherLocation {

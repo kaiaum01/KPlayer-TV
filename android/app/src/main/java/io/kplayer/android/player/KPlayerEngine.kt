@@ -3,8 +3,11 @@ package io.kplayer.android.player
 import android.content.Context
 import android.media.audiofx.Equalizer
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import androidx.annotation.OptIn
 import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
@@ -16,6 +19,7 @@ import io.kplayer.android.data.EqPreset
 import io.kplayer.android.data.IptvChannel
 import io.kplayer.android.data.RadioStation
 import io.kplayer.android.data.RepeatMode
+import io.kplayer.android.data.VideoFit
 import io.kplayer.android.data.VideoItem
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -32,6 +36,9 @@ data class PlaybackUiState(
     val activeRadio: RadioStation? = null,
     val activeVideo: VideoItem? = null,
     val activeIptv: IptvChannel? = null,
+    val iptvQueue: List<IptvChannel> = emptyList(),
+    val videoFit: VideoFit = VideoFit.CONTAIN,
+    val reconnectAttempt: Int = 0,
     val queue: List<AudioTrack> = emptyList(),
     val queueIndex: Int = -1,
     val repeatMode: RepeatMode = RepeatMode.OFF,
@@ -44,6 +51,9 @@ data class PlaybackUiState(
 
 @OptIn(UnstableApi::class)
 class KPlayerEngine(context: Context) {
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var pendingReconnect: Runnable? = null
+
     private val httpClient = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(25, TimeUnit.SECONDS)
@@ -51,7 +61,7 @@ class KPlayerEngine(context: Context) {
         .build()
 
     private val dataSourceFactory = OkHttpDataSource.Factory(httpClient)
-        .setUserAgent("Mozilla/5.0 (Linux; Android 14) KPlayer/2.0.3")
+        .setUserAgent("Mozilla/5.0 (Linux; Android 14) KPlayerTV/3.2.0")
 
     val exoPlayer: ExoPlayer = ExoPlayer.Builder(context)
         .setMediaSourceFactory(DefaultMediaSourceFactory(dataSourceFactory))
@@ -65,7 +75,11 @@ class KPlayerEngine(context: Context) {
     init {
         exoPlayer.addListener(object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
-                _state.value = _state.value.copy(isPlaying = isPlaying)
+                _state.value = _state.value.copy(
+                    isPlaying = isPlaying,
+                    reconnectAttempt = if (isPlaying) 0 else _state.value.reconnectAttempt,
+                    errorMessage = if (isPlaying) null else _state.value.errorMessage,
+                )
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) {
@@ -77,7 +91,42 @@ class KPlayerEngine(context: Context) {
                     handleEnded()
                 }
             }
+
+            override fun onPlayerError(error: PlaybackException) {
+                val st = _state.value
+                val activeCh = st.activeIptv
+                if (activeCh != null && st.reconnectAttempt < 3) {
+                    val nextAttempt = st.reconnectAttempt + 1
+                    _state.value = st.copy(
+                        reconnectAttempt = nextAttempt,
+                        errorMessage = "Reconectando canal (${nextAttempt}/3)...",
+                    )
+                    scheduleIptvReconnect(activeCh, delayMs = nextAttempt * 1800L)
+                } else {
+                    _state.value = st.copy(
+                        errorMessage = error.localizedMessage ?: "Falha ao reproduzir este stream. Tente reconectar ou escolher outro canal.",
+                    )
+                }
+            }
         })
+    }
+
+    private fun cancelPendingReconnect() {
+        pendingReconnect?.let { mainHandler.removeCallbacks(it) }
+        pendingReconnect = null
+    }
+
+    private fun scheduleIptvReconnect(channel: IptvChannel, delayMs: Long) {
+        cancelPendingReconnect()
+        val task = Runnable {
+            if (_state.value.activeIptv?.id == channel.id) {
+                exoPlayer.setMediaItem(MediaItem.fromUri(Uri.parse(channel.url)))
+                exoPlayer.prepare()
+                exoPlayer.play()
+            }
+        }
+        pendingReconnect = task
+        mainHandler.postDelayed(task, delayMs)
     }
 
     fun syncProgress() {
@@ -88,6 +137,7 @@ class KPlayerEngine(context: Context) {
     }
 
     fun playTrack(track: AudioTrack, queue: List<AudioTrack>) {
+        cancelPendingReconnect()
         val idx = queue.indexOfFirst { it.id == track.id }.coerceAtLeast(0)
         exoPlayer.setMediaItem(MediaItem.fromUri(track.uri))
         exoPlayer.prepare()
@@ -97,6 +147,7 @@ class KPlayerEngine(context: Context) {
             activeRadio = null,
             activeVideo = null,
             activeIptv = null,
+            reconnectAttempt = 0,
             queue = queue,
             queueIndex = idx,
             errorMessage = null,
@@ -105,6 +156,7 @@ class KPlayerEngine(context: Context) {
     }
 
     fun playRadio(station: RadioStation) {
+        cancelPendingReconnect()
         exoPlayer.setMediaItem(MediaItem.fromUri(Uri.parse(station.url)))
         exoPlayer.prepare()
         exoPlayer.play()
@@ -113,11 +165,13 @@ class KPlayerEngine(context: Context) {
             activeTrack = null,
             activeVideo = null,
             activeIptv = null,
+            reconnectAttempt = 0,
             errorMessage = null,
         )
     }
 
     fun playVideo(video: VideoItem) {
+        cancelPendingReconnect()
         exoPlayer.setMediaItem(MediaItem.fromUri(video.uri))
         exoPlayer.prepare()
         exoPlayer.play()
@@ -126,30 +180,74 @@ class KPlayerEngine(context: Context) {
             activeIptv = null,
             activeRadio = null,
             activeTrack = null,
+            reconnectAttempt = 0,
             errorMessage = null,
         )
     }
 
-    fun playIptv(channel: IptvChannel) {
+    fun playIptv(channel: IptvChannel, channelList: List<IptvChannel> = emptyList()) {
         if (channel.url.isBlank()) return
+        cancelPendingReconnect()
+        val updatedQueue = when {
+            channelList.isNotEmpty() -> channelList
+            _state.value.iptvQueue.any { it.id == channel.id } -> _state.value.iptvQueue
+            else -> listOf(channel) + _state.value.iptvQueue.filterNot { it.id == channel.id }.take(39)
+        }
         exoPlayer.setMediaItem(MediaItem.fromUri(Uri.parse(channel.url)))
         exoPlayer.prepare()
         exoPlayer.play()
         _state.value = _state.value.copy(
             activeIptv = channel,
+            iptvQueue = updatedQueue,
             activeVideo = null,
             activeRadio = null,
             activeTrack = null,
+            reconnectAttempt = 0,
             errorMessage = null,
         )
     }
 
+    fun reconnectActiveIptv() {
+        val ch = _state.value.activeIptv ?: return
+        cancelPendingReconnect()
+        _state.value = _state.value.copy(
+            reconnectAttempt = 0,
+            errorMessage = null,
+        )
+        exoPlayer.setMediaItem(MediaItem.fromUri(Uri.parse(ch.url)))
+        exoPlayer.prepare()
+        exoPlayer.play()
+    }
+
+    fun stepIptvChannel(delta: Int): IptvChannel? {
+        val st = _state.value
+        val active = st.activeIptv ?: return null
+        if (st.iptvQueue.size <= 1) return null
+        val idx = st.iptvQueue.indexOfFirst { it.id == active.id }.coerceAtLeast(0)
+        val nextIdx = (idx + delta + st.iptvQueue.size) % st.iptvQueue.size
+        val nextChannel = st.iptvQueue[nextIdx]
+        playIptv(nextChannel, st.iptvQueue)
+        return nextChannel
+    }
+
+    fun cycleVideoFit() {
+        val next = when (_state.value.videoFit) {
+            VideoFit.CONTAIN -> VideoFit.COVER
+            VideoFit.COVER -> VideoFit.ORIGINAL
+            VideoFit.ORIGINAL -> VideoFit.CONTAIN
+        }
+        _state.value = _state.value.copy(videoFit = next)
+    }
+
     fun clearVideoOverlay() {
+        cancelPendingReconnect()
         exoPlayer.stop()
         _state.value = _state.value.copy(
             activeVideo = null,
             activeIptv = null,
             isPlaying = false,
+            reconnectAttempt = 0,
+            errorMessage = null,
         )
     }
 
@@ -228,6 +326,7 @@ class KPlayerEngine(context: Context) {
     }
 
     fun release() {
+        cancelPendingReconnect()
         runCatching { equalizer?.release() }
         exoPlayer.release()
     }

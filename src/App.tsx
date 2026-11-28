@@ -13,6 +13,7 @@ import {
   SkipForward,
   Upload,
   Wifi,
+  WifiOff,
 } from 'lucide-react';
 import { KP_THEMES } from './themes';
 import type {
@@ -24,6 +25,7 @@ import type {
   MediaTrack,
   NewsArticle,
   RadioStation,
+  RecentMediaItem,
   RepeatMode,
   VideoFit,
   WeatherData,
@@ -85,6 +87,18 @@ interface ActiveVideoState {
   src: string;
   fallbackUrls?: string[];
   isLive: boolean;
+  channel?: IptvChannel | null;
+  queue?: IptvChannel[];
+}
+
+function hashPinCode(pin: string): string {
+  let h = 2166136261;
+  const salted = `kp_tv_pin::${pin}`;
+  for (let i = 0; i < salted.length; i += 1) {
+    h ^= salted.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0).toString(16).padStart(8, '0');
 }
 
 const WALLPAPERS = [
@@ -213,6 +227,16 @@ export function App() {
   const [pinnedApps, setPinnedApps] = useState<PinnedTvApp[]>(() =>
     readStored<PinnedTvApp[]>('pinnedApps', DEFAULT_PINNED_APPS)
   );
+  const [recentHistory, setRecentHistory] = useState<RecentMediaItem[]>(() =>
+    readStored<RecentMediaItem[]>('recentHistory', [])
+  );
+  const [parentalPinHash, setParentalPinHash] = useState<string>(() =>
+    readStored<string>('parentalPinHash', '')
+  );
+  const [privateListUnlocked, setPrivateListUnlocked] = useState(false);
+  const [isOnline, setIsOnline] = useState<boolean>(() =>
+    typeof navigator !== 'undefined' ? navigator.onLine : true
+  );
 
   // Default Launcher (Home/Launcher Intent) detection & immersive status bar hiding
   const [homeIntentDetected] = useState<boolean>(() => detectHomeIntentFromEnvironment());
@@ -317,9 +341,32 @@ export function App() {
   useEffect(() => writeStored('screensaverClock', screensaverClock), [screensaverClock]);
   useEffect(() => writeStored('adultUnlocked', adultUnlocked), [adultUnlocked]);
   useEffect(() => writeStored('pinnedApps', pinnedApps), [pinnedApps]);
+  useEffect(() => writeStored('recentHistory', recentHistory), [recentHistory]);
+  useEffect(() => writeStored('parentalPinHash', parentalPinHash), [parentalPinHash]);
   useEffect(() => writeStored('favTracks', Array.from(favoriteTrackIds)), [favoriteTrackIds]);
   useEffect(() => writeStored('favRadios', favoriteRadios), [favoriteRadios]);
   useEffect(() => writeStored('defaultLauncherMode', launcherModeActive), [launcherModeActive]);
+
+  useEffect(() => {
+    const onOnline = () => setIsOnline(true);
+    const onOffline = () => setIsOnline(false);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    return () => {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+    };
+  }, []);
+
+  const pushRecentItem = useCallback((entry: Omit<RecentMediaItem, 'playedAt'>) => {
+    if (!entry.streamUrl || entry.streamUrl.startsWith('blob:')) return;
+    setRecentHistory((prev) => {
+      const filtered = prev.filter(
+        (item) => !(item.kind === entry.kind && item.streamUrl === entry.streamUrl)
+      );
+      return [{ ...entry, playedAt: Date.now() }, ...filtered].slice(0, 8);
+    });
+  }, []);
 
   useEffect(() => {
     const onFsChange = () => setIsFullscreen(Boolean(document.fullscreenElement));
@@ -570,9 +617,17 @@ export function App() {
         .play()
         .then(() => setIsAudioPlaying(true))
         .catch(() => setIsAudioPlaying(false));
+      pushRecentItem({
+        id: track.id,
+        kind: 'music',
+        title: track.title,
+        subtitle: track.artist || track.format,
+        streamUrl: track.url,
+        artworkUrl: track.coverUrl,
+      });
       playUiSfx('confirm');
     },
-    [ensureWebAudio]
+    [ensureWebAudio, pushRecentItem]
   );
 
   const playRadioStation = useCallback(
@@ -601,6 +656,15 @@ export function App() {
         .then(() => {
           setIsAudioPlaying(true);
           notify(`Sintonizado: ${station.name}`);
+          pushRecentItem({
+            id: station.uuid || station.name,
+            kind: 'radio',
+            title: station.name,
+            subtitle: station.country || 'Rádio ao vivo',
+            streamUrl: station.url,
+            artworkUrl: station.favicon || undefined,
+            isLive: true,
+          });
         })
         .catch(() => {
           setIsAudioPlaying(false);
@@ -608,7 +672,7 @@ export function App() {
         });
       playUiSfx('confirm');
     },
-    [activeRadio, isAudioPlaying, notify]
+    [activeRadio, isAudioPlaying, notify, pushRecentItem]
   );
 
   const toggleAudioPlayPause = useCallback(() => {
@@ -665,28 +729,114 @@ export function App() {
     }
   }, [activeRadio, repeatMode, activeTrack, tracks.length, playTrack, stepTrack]);
 
-  const launchVideo = useCallback((videoState: ActiveVideoState) => {
-    if (audioRef.current) {
-      audioRef.current.pause();
-      setIsAudioPlaying(false);
-    }
-    setVideoPaused(false);
-    setActiveVideo(videoState);
-    playUiSfx('confirm');
-  }, []);
+  const launchVideo = useCallback(
+    (videoState: ActiveVideoState) => {
+      if (audioRef.current) {
+        audioRef.current.pause();
+        setIsAudioPlaying(false);
+      }
+      setVideoPaused(false);
+      setActiveVideo(videoState);
+      if (!videoState.channel) {
+        pushRecentItem({
+          id: videoState.src,
+          kind: 'video',
+          title: videoState.title,
+          subtitle: videoState.subtitle || 'Vídeo',
+          streamUrl: videoState.src,
+          isLive: videoState.isLive,
+          fallbackUrls: videoState.fallbackUrls,
+        });
+      }
+      playUiSfx('confirm');
+    },
+    [pushRecentItem]
+  );
 
   const handlePlayIptvChannel = useCallback(
-    (ch: IptvChannel, sourceLabel = 'Canais ao Vivo') => {
-      const isLive = ch.mediaType ? ch.mediaType === 'live' : sourceLabel === 'Canais ao Vivo';
+    (ch: IptvChannel, sourceLabel = 'Canais ao Vivo', queue?: IptvChannel[]) => {
+      const isLive = ch.mediaType ? ch.mediaType === 'live' : sourceLabel === 'Canais ao Vivo' || sourceLabel === 'TV ao Vivo';
+      const resolvedQueue = queue && queue.length > 0 ? queue : quickChannels;
       launchVideo({
         title: ch.name,
         subtitle: ch.group || sourceLabel,
         src: ch.url,
         fallbackUrls: ch.fallbackUrls,
         isLive,
+        channel: ch,
+        queue: resolvedQueue,
+      });
+      pushRecentItem({
+        id: ch.id || ch.name,
+        kind: 'iptv',
+        title: ch.name,
+        subtitle: ch.group || sourceLabel,
+        streamUrl: ch.url,
+        artworkUrl: ch.logo || undefined,
+        isLive,
+        fallbackUrls: ch.fallbackUrls,
       });
     },
-    [launchVideo]
+    [launchVideo, quickChannels, pushRecentItem]
+  );
+
+  const handleResumeRecent = useCallback(
+    (item: RecentMediaItem) => {
+      if (item.kind === 'iptv') {
+        handlePlayIptvChannel(
+          {
+            id: item.id,
+            name: item.title,
+            url: item.streamUrl,
+            logo: item.artworkUrl || '',
+            group: item.subtitle,
+            mediaType: item.isLive === false ? 'movie' : 'live',
+            fallbackUrls: item.fallbackUrls,
+          },
+          item.subtitle || 'TV ao Vivo'
+        );
+      } else if (item.kind === 'radio') {
+        playRadioStation({
+          uuid: item.id,
+          name: item.title,
+          url: item.streamUrl,
+          tags: '',
+          country: item.subtitle || 'Brasil',
+          codec: 'MP3',
+          favicon: item.artworkUrl || '',
+          bitrate: 0,
+        });
+      } else if (item.kind === 'music') {
+        const match = tracks.find((t) => t.id === item.id || t.url === item.streamUrl);
+        if (match) {
+          playTrack(match);
+        } else {
+          playTrack({
+            id: item.id,
+            name: item.title,
+            title: item.title,
+            artist: item.subtitle || 'Biblioteca',
+            album: 'Recentes',
+            kind: 'audio',
+            format: 'AUDIO',
+            sizeBytes: 0,
+            durationMs: 0,
+            url: item.streamUrl,
+            folder: '/Music',
+            coverUrl: item.artworkUrl,
+          });
+        }
+      } else {
+        launchVideo({
+          title: item.title,
+          subtitle: item.subtitle,
+          src: item.streamUrl,
+          fallbackUrls: item.fallbackUrls,
+          isLive: Boolean(item.isLive),
+        });
+      }
+    },
+    [handlePlayIptvChannel, playRadioStation, tracks, playTrack, launchVideo]
   );
 
   // Navigate to section (with Transparency Notice gate for IPTV/Radio)
@@ -1069,6 +1219,14 @@ export function App() {
             </button>
           )}
 
+          <span
+            className="hidden sm:inline-flex items-center shrink-0"
+            title={isOnline ? 'Conectado à rede' : 'Sem conexão de rede'}
+            style={{ color: isOnline ? theme.accent : '#ef4444' }}
+          >
+            {isOnline ? <Wifi className="w-4 h-4" /> : <WifiOff className="w-4 h-4" />}
+          </span>
+
           <TvClock />
 
           <button
@@ -1164,13 +1322,19 @@ export function App() {
             quickChannels={quickChannels}
             quickRadios={quickRadios}
             pinnedApps={pinnedApps}
+            recentHistory={recentHistory}
             activeTrack={activeTrack}
             activeRadio={activeRadio}
             isAudioPlaying={isAudioPlaying}
             launcherModeActive={launcherModeActive}
             onNavigate={handleLauncherNavigate}
-            onPlayChannel={(ch) => handlePlayIptvChannel(ch, 'Canais ao Vivo')}
+            onPlayChannel={(ch) => handlePlayIptvChannel(ch, 'Canais ao Vivo', quickChannels)}
             onPlayRadio={playRadioStation}
+            onResumeRecent={handleResumeRecent}
+            onClearRecent={() => {
+              setRecentHistory([]);
+              notify('Histórico recente limpo.');
+            }}
             onToggleAudioPlay={toggleAudioPlayPause}
             onLaunchTvApp={handleLaunchTvApp}
             onOpenDefaultSetup={() => setDefaultSetupOpen(true)}
@@ -1182,6 +1346,14 @@ export function App() {
           <TvIptvView
             theme={theme}
             adultUnlocked={adultUnlocked}
+            privateListLocked={Boolean(parentalPinHash) && !privateListUnlocked}
+            onVerifyPrivatePin={(pin) => {
+              if (hashPinCode(pin) === parentalPinHash) {
+                setPrivateListUnlocked(true);
+                return true;
+              }
+              return false;
+            }}
             initialSource={iptvInitialSource}
             onPlayChannel={handlePlayIptvChannel}
             notify={notify}
@@ -1450,6 +1622,7 @@ export function App() {
             screensaverViz={screensaverViz}
             screensaverClock={screensaverClock}
             adultUnlocked={adultUnlocked}
+            hasParentalPin={Boolean(parentalPinHash)}
             launcherModeActive={launcherModeActive}
             homeIntentDetected={homeIntentDetected}
             isFullscreen={isFullscreen}
@@ -1463,6 +1636,14 @@ export function App() {
             onToggleScreensaverClock={() => setScreensaverClock((v) => !v)}
             onTestScreensaver={() => setScreensaverActive(true)}
             onSetAdultUnlocked={setAdultUnlocked}
+            onSetParentalPin={(pin) => {
+              setParentalPinHash(hashPinCode(pin));
+              setPrivateListUnlocked(false);
+            }}
+            onClearParentalPin={() => {
+              setParentalPinHash('');
+              setPrivateListUnlocked(true);
+            }}
             onToggleLauncherMode={handleToggleLauncherMode}
             onToggleFullscreen={toggleFullscreen}
             onOpenDefaultSetup={() => setDefaultSetupOpen(true)}
@@ -1562,13 +1743,23 @@ export function App() {
           channels={quickChannels}
           radios={quickRadios}
           tracks={tracks}
+          videos={videos}
           matches={matches}
           headlines={headlines}
           apps={pinnedApps}
           onClose={() => setSearchOpen(false)}
-          onPlayChannel={(ch) => handlePlayIptvChannel(ch, 'Canais ao Vivo')}
+          onPlayChannel={(ch) => handlePlayIptvChannel(ch, 'Canais ao Vivo', quickChannels)}
           onPlayRadio={playRadioStation}
           onPlayTrack={playTrack}
+          onPlayVideo={(v) =>
+            v.url &&
+            launchVideo({
+              title: v.title,
+              subtitle: `${v.format} · ${formatBytes(v.sizeBytes)}`,
+              src: v.url,
+              isLive: false,
+            })
+          }
           onLaunchApp={handleLaunchTvApp}
           onNavigate={handleLauncherNavigate}
         />
@@ -1663,6 +1854,15 @@ export function App() {
           fit={videoFit}
           rate={videoRate}
           paused={videoPaused}
+          channels={activeVideo.queue ?? quickChannels}
+          activeChannel={activeVideo.channel ?? null}
+          onSelectChannel={(ch) =>
+            handlePlayIptvChannel(
+              ch,
+              activeVideo.subtitle || 'TV ao Vivo',
+              activeVideo.queue ?? quickChannels
+            )
+          }
           onTogglePause={() => setVideoPaused((p) => !p)}
           onCycleFit={() => setVideoFit((f) => ((f + 1) % 3) as VideoFit)}
           onCycleRate={() =>

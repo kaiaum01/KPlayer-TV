@@ -53,6 +53,7 @@ export const TvSettingsView: React.FC<{
   screensaverViz: number;
   screensaverClock: boolean;
   adultUnlocked: boolean;
+  hasParentalPin: boolean;
   launcherModeActive: boolean;
   homeIntentDetected: boolean;
   isFullscreen: boolean;
@@ -66,6 +67,8 @@ export const TvSettingsView: React.FC<{
   onToggleScreensaverClock: () => void;
   onTestScreensaver: () => void;
   onSetAdultUnlocked: (unlocked: boolean) => void;
+  onSetParentalPin: (pin: string) => void;
+  onClearParentalPin: () => void;
   onToggleLauncherMode: (enabled: boolean) => void;
   onToggleFullscreen: () => void;
   onOpenDefaultSetup: () => void;
@@ -81,6 +84,7 @@ export const TvSettingsView: React.FC<{
   screensaverViz,
   screensaverClock,
   adultUnlocked,
+  hasParentalPin,
   launcherModeActive,
   homeIntentDetected,
   isFullscreen,
@@ -94,6 +98,8 @@ export const TvSettingsView: React.FC<{
   onToggleScreensaverClock,
   onTestScreensaver,
   onSetAdultUnlocked,
+  onSetParentalPin,
+  onClearParentalPin,
   onToggleLauncherMode,
   onToggleFullscreen,
   onOpenDefaultSetup,
@@ -101,6 +107,7 @@ export const TvSettingsView: React.FC<{
 }) => {
   const [tab, setTab] = useState<SettingsTab>('appearance');
   const [confirmAdultModal, setConfirmAdultModal] = useState(false);
+  const [newPin, setNewPin] = useState('');
 
   // Android TV Box OTA update state
   const [updateStatus, setUpdateStatus] = useState<AppUpdateStatus | null>(null);
@@ -581,6 +588,75 @@ export const TvSettingsView: React.FC<{
                 </button>
               )}
             </div>
+
+            {/* 4-Digit Parental PIN Lock for Private Lists */}
+            <div className="p-5 rounded-xl space-y-4" style={tvCardStyle(theme, hasParentalPin)}>
+              <div>
+                <div className="text-sm font-bold flex items-center gap-2">
+                  <Lock className="w-4 h-4" style={{ color: theme.accent }} />
+                  PIN Parental de 4 Dígitos (Minhas Listas Privadas)
+                </div>
+                <div className="text-xs mt-1 leading-relaxed" style={{ color: theme.muted }}>
+                  {hasParentalPin
+                    ? 'Proteção por PIN ativa: a aba Minhas Listas no IPTV exigirá o PIN de 4 dígitos ao abrir.'
+                    : 'Defina um PIN numérico de 4 dígitos para proteger suas listas IPTV particulares na TV da sala.'}
+                </div>
+              </div>
+
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (newPin.length !== 4) return;
+                  onSetParentalPin(newPin);
+                  setNewPin('');
+                  notify('PIN parental de 4 dígitos salvo e ativado.');
+                }}
+                className="flex flex-wrap items-center gap-3"
+              >
+                <input
+                  type="password"
+                  inputMode="numeric"
+                  maxLength={4}
+                  value={newPin}
+                  onChange={(e) => setNewPin(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                  placeholder="Novo PIN (4 dígitos)"
+                  className="w-44 px-4 py-2.5 rounded-xl text-sm font-bold tracking-[0.25em] outline-none tabular-nums"
+                  style={{
+                    backgroundColor: theme.bg,
+                    color: theme.text,
+                    border: `1px solid ${themeHairline(theme, true)}`,
+                  }}
+                />
+                <button
+                  type="submit"
+                  disabled={newPin.length !== 4}
+                  className="px-5 py-2.5 rounded-xl text-sm font-bold disabled:opacity-50 whitespace-nowrap"
+                  style={{
+                    backgroundColor: theme.accent,
+                    color: theme.isLight ? '#ffffff' : '#080a0c',
+                  }}
+                >
+                  {hasParentalPin ? 'Alterar PIN' : 'Ativar PIN'}
+                </button>
+                {hasParentalPin && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClearParentalPin();
+                      notify('PIN parental removido.');
+                    }}
+                    className="px-4 py-2.5 rounded-xl text-sm font-semibold whitespace-nowrap"
+                    style={{
+                      backgroundColor: theme.elevated,
+                      color: theme.text,
+                      border: `1px solid ${themeHairline(theme, true)}`,
+                    }}
+                  >
+                    Remover PIN
+                  </button>
+                )}
+              </form>
+            </div>
           </div>
         )}
 
@@ -590,7 +666,7 @@ export const TvSettingsView: React.FC<{
               <div>
                 <h3 className="text-lg font-bold">Auto-Update do KPlayer TV (Android TV Box)</h3>
                 <p className="text-sm mt-1" style={{ color: theme.muted }}>
-                  Versão instalada: <strong className="tabular-nums">v{updateStatus?.currentVersion || '3.1.0'}</strong>
+                  Versão instalada: <strong className="tabular-nums">v{updateStatus?.currentVersion || '3.2.0'}</strong>
                   {' · '}Canal oficial GitHub Releases & Updater (<span className="font-mono">updates/latest.json</span>)
                 </p>
               </div>

@@ -1,9 +1,13 @@
 package io.kplayer.android
 
 import android.Manifest
+import android.content.BroadcastReceiver
 import android.content.Intent
+import android.net.ConnectivityManager
 import android.os.Build
 import android.os.Bundle
+import android.speech.RecognizerIntent
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -59,10 +63,14 @@ import io.kplayer.android.data.IptvSource
 import io.kplayer.android.data.MediaScanner
 import io.kplayer.android.data.NetworkRepository
 import io.kplayer.android.data.RadioStation
+import io.kplayer.android.data.RecentMediaItem
 import io.kplayer.android.data.VideoItem
+import io.kplayer.android.data.WeatherSummary
 import io.kplayer.android.launcher.DefaultLauncherManager
 import io.kplayer.android.launcher.LauncherStatus
 import io.kplayer.android.player.KPlayerEngine
+import io.kplayer.android.system.SystemHardwareStatus
+import io.kplayer.android.system.SystemStatusMonitor
 import io.kplayer.android.theme.KPLAYER_THEMES
 import io.kplayer.android.theme.KPlayerAndroidTheme
 import io.kplayer.android.ui.FootballPortraitScreen
@@ -75,6 +83,7 @@ import io.kplayer.android.ui.TV_WALLPAPERS
 import io.kplayer.android.ui.TransparencyNoticeScreen
 import io.kplayer.android.ui.TvAmbientWallpaperBackdrop
 import io.kplayer.android.ui.TvAppsGridScreen
+import io.kplayer.android.ui.TvGlobalSearchOverlay
 import io.kplayer.android.ui.TvLauncherHomeScreen
 import io.kplayer.android.ui.TvTopLauncherBar
 import io.kplayer.android.ui.VideoAndIptvPlayerOverlay
@@ -85,14 +94,25 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.security.MessageDigest
+import java.util.Locale
 
 class MainActivity : ComponentActivity() {
     private lateinit var engine: KPlayerEngine
     private var onPermissionRefresh: (() -> Unit)? = null
     private var onHomeKeyPressed: (() -> Unit)? = null
+    private var onMenuKeyPressed: (() -> Unit)? = null
+    private var onSearchKeyPressed: (() -> Unit)? = null
+    private var onVoiceSearchQueryReceived: ((String) -> Unit)? = null
 
     private var launcherStatusState by mutableStateOf(LauncherStatus())
     private var forceImmersiveState by mutableStateOf(false)
+    private var hardwareStatusState by mutableStateOf(SystemHardwareStatus())
+
+    private var networkCallback: ConnectivityManager.NetworkCallback? = null
+    private var usbReceiver: BroadcastReceiver? = null
 
     private val permissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
@@ -104,6 +124,28 @@ class MainActivity : ComponentActivity() {
         ActivityResultContracts.StartActivityForResult(),
     ) {
         refreshLauncherStatus(intent)
+    }
+
+    private val voiceSearchLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) { res ->
+        val spoken = res.data
+            ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+            ?.firstOrNull()
+            ?.trim()
+            .orEmpty()
+        if (spoken.isNotBlank()) {
+            onVoiceSearchQueryReceived?.invoke(spoken)
+        }
+    }
+
+    private fun refreshHardwareStatus() {
+        val next = SystemStatusMonitor.snapshot(this)
+        val usbJustMounted = next.usbConnected && !hardwareStatusState.usbConnected
+        hardwareStatusState = next
+        if (usbJustMounted) {
+            onPermissionRefresh?.invoke()
+        }
     }
 
     private fun refreshLauncherStatus(currentIntent: Intent?) {
@@ -125,6 +167,94 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun launchVoiceSearch() {
+        val speechIntent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale("pt", "BR").toLanguageTag())
+            putExtra(RecognizerIntent.EXTRA_PROMPT, "Fale o nome do canal, filme, rádio ou app...")
+        }
+        runCatching { voiceSearchLauncher.launch(speechIntent) }
+    }
+
+    private fun hashPin(pin: String): String {
+        val digest = MessageDigest.getInstance("SHA-256").digest("kplayer_tv_pin:$pin".toByteArray())
+        return digest.joinToString("") { "%02x".format(it) }
+    }
+
+    private fun parseRecentHistory(raw: String): List<RecentMediaItem> {
+        if (raw.isBlank()) return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            val list = mutableListOf<RecentMediaItem>()
+            for (i in 0 until arr.length().coerceAtMost(10)) {
+                val o = arr.optJSONObject(i) ?: continue
+                val id = o.optString("id", "")
+                val title = o.optString("title", "")
+                if (id.isBlank() || title.isBlank()) continue
+                list.add(
+                    RecentMediaItem(
+                        id = id,
+                        kind = o.optString("kind", "iptv"),
+                        title = title,
+                        subtitle = o.optString("subtitle", ""),
+                        url = o.optString("url", ""),
+                        logo = o.optString("logo", ""),
+                        timestampMs = o.optLong("timestampMs", 0L),
+                    ),
+                )
+            }
+            list
+        }.getOrDefault(emptyList())
+    }
+
+    private fun serializeRecentHistory(items: List<RecentMediaItem>): String {
+        val arr = JSONArray()
+        items.take(10).forEach { item ->
+            arr.put(
+                JSONObject().apply {
+                    put("id", item.id)
+                    put("kind", item.kind)
+                    put("title", item.title)
+                    put("subtitle", item.subtitle)
+                    put("url", item.url)
+                    put("logo", item.logo)
+                    put("timestampMs", item.timestampMs)
+                },
+            )
+        }
+        return arr.toString()
+    }
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+        val playback = engine.state.value
+        when (keyCode) {
+            KeyEvent.KEYCODE_MENU -> {
+                onMenuKeyPressed?.invoke()
+                return true
+            }
+
+            KeyEvent.KEYCODE_SEARCH -> {
+                onSearchKeyPressed?.invoke()
+                return true
+            }
+
+            KeyEvent.KEYCODE_CHANNEL_UP, KeyEvent.KEYCODE_PAGE_UP -> {
+                if (playback.activeIptv != null) {
+                    engine.stepIptvChannel(1)
+                    return true
+                }
+            }
+
+            KeyEvent.KEYCODE_CHANNEL_DOWN, KeyEvent.KEYCODE_PAGE_DOWN -> {
+                if (playback.activeIptv != null) {
+                    engine.stepIptvChannel(-1)
+                    return true
+                }
+            }
+        }
+        return super.onKeyDown(keyCode, event)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -133,6 +263,14 @@ class MainActivity : ComponentActivity() {
         val prefs = getSharedPreferences("kplayer_android_prefs", MODE_PRIVATE)
         forceImmersiveState = prefs.getBoolean("force_immersive_launcher", false)
         refreshLauncherStatus(intent)
+        refreshHardwareStatus()
+
+        networkCallback = SystemStatusMonitor.registerNetworkCallback(this) {
+            runOnUiThread { refreshHardwareStatus() }
+        }
+        usbReceiver = SystemStatusMonitor.registerUsbReceiver(this) {
+            runOnUiThread { refreshHardwareStatus() }
+        }
 
         val permissions = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             arrayOf(Manifest.permission.READ_MEDIA_AUDIO, Manifest.permission.READ_MEDIA_VIDEO)
@@ -145,6 +283,7 @@ class MainActivity : ComponentActivity() {
             val scope = rememberCoroutineScope()
             val playback by engine.state.collectAsState()
             val launcherStatus = launcherStatusState
+            val hardwareStatus = hardwareStatusState
 
             var themeIndex by remember {
                 mutableIntStateOf(prefs.getInt("theme_index", 0).coerceIn(0, KPLAYER_THEMES.lastIndex))
@@ -155,9 +294,25 @@ class MainActivity : ComponentActivity() {
             var currentTab by remember { mutableStateOf(AndroidTab.HOME) }
             var showNowPlaying by remember { mutableStateOf(false) }
             var showSettings by remember { mutableStateOf(false) }
+            var showGlobalSearch by remember { mutableStateOf(false) }
+            var searchInitialQuery by remember { mutableStateOf("") }
             var noticeTarget by remember { mutableStateOf<AndroidTab?>(null) }
             var noticeAccepted by remember { mutableStateOf(prefs.getBoolean("transparency_accepted", false)) }
 
+            // Persisted Pinned Apps, Recent History & Parental PIN
+            var pinnedAppPackages by remember {
+                val raw = prefs.getString("pinned_apps", "").orEmpty()
+                mutableStateOf(raw.split(",").map { it.trim() }.filter { it.isNotBlank() }.toSet())
+            }
+            var recentHistory by remember {
+                mutableStateOf(parseRecentHistory(prefs.getString("recent_history_json", "").orEmpty()))
+            }
+            var parentalPinHash by remember {
+                mutableStateOf(prefs.getString("parental_pin_hash", "").orEmpty())
+            }
+            var privateListUnlocked by remember { mutableStateOf(false) }
+
+            var weatherSummary by remember { mutableStateOf<WeatherSummary?>(null) }
             var audioTracks by remember { mutableStateOf<List<AudioTrack>>(emptyList()) }
             var videos by remember { mutableStateOf<List<VideoItem>>(emptyList()) }
             var installedApps by remember { mutableStateOf<List<InstalledTvApp>>(emptyList()) }
@@ -171,6 +326,7 @@ class MainActivity : ComponentActivity() {
             var iptvCategories by remember { mutableStateOf<List<IptvCategory>>(emptyList()) }
             var iptvSelectedCat by remember { mutableStateOf<IptvCategory?>(null) }
             var iptvItems by remember { mutableStateOf<List<IptvChannel>>(emptyList()) }
+            var quickIptvChannels by remember { mutableStateOf<List<IptvChannel>>(emptyList()) }
             var iptvLoading by remember { mutableStateOf(false) }
             val userIptvPlaylists = remember { mutableStateMapOf<String, List<IptvChannel>>() }
 
@@ -188,6 +344,110 @@ class MainActivity : ComponentActivity() {
             var updateDownloading by remember { mutableStateOf(false) }
             var updateDownloadProgress by remember { mutableFloatStateOf(0f) }
             var updateStatusMessage by remember { mutableStateOf("") }
+
+            fun recordRecent(item: RecentMediaItem) {
+                val updated = listOf(item) + recentHistory.filterNot { it.kind == item.kind && it.id == item.id }.take(9)
+                recentHistory = updated
+                prefs.edit().putString("recent_history_json", serializeRecentHistory(updated)).apply()
+            }
+
+            fun playIptvAndRecord(ch: IptvChannel, pool: List<IptvChannel> = iptvItems.ifEmpty { quickIptvChannels }) {
+                engine.playIptv(ch, pool)
+                recordRecent(
+                    RecentMediaItem(
+                        id = ch.id,
+                        kind = "iptv",
+                        title = ch.name,
+                        subtitle = ch.epgNow?.title ?: ch.group.ifBlank { "TV ao Vivo" },
+                        url = ch.url,
+                        logo = ch.logo,
+                    ),
+                )
+            }
+
+            fun playRadioAndRecord(st: RadioStation) {
+                engine.playRadio(st)
+                recordRecent(
+                    RecentMediaItem(
+                        id = st.id,
+                        kind = "radio",
+                        title = st.name,
+                        subtitle = "Rádio · ${st.country}",
+                        url = st.url,
+                        logo = st.favicon,
+                    ),
+                )
+            }
+
+            fun playTrackAndRecord(track: AudioTrack, queue: List<AudioTrack>) {
+                engine.playTrack(track, queue)
+                recordRecent(
+                    RecentMediaItem(
+                        id = track.id,
+                        kind = "music",
+                        title = track.title,
+                        subtitle = "${track.artist} · ${track.format}",
+                    ),
+                )
+            }
+
+            fun playVideoAndRecord(video: VideoItem) {
+                engine.playVideo(video)
+                recordRecent(
+                    RecentMediaItem(
+                        id = video.id,
+                        kind = "video",
+                        title = video.title,
+                        subtitle = "Vídeo · ${video.folderName}",
+                    ),
+                )
+            }
+
+            fun resumeRecentItem(item: RecentMediaItem) {
+                when (item.kind) {
+                    "iptv" -> {
+                        val existing = (iptvItems + quickIptvChannels).firstOrNull { it.id == item.id }
+                        val ch = existing ?: IptvChannel(
+                            id = item.id,
+                            name = item.title,
+                            url = item.url,
+                            group = item.subtitle,
+                            logo = item.logo,
+                        )
+                        if (ch.url.isNotBlank()) playIptvAndRecord(ch)
+                    }
+
+                    "radio" -> {
+                        val existing = radioStations.firstOrNull { it.id == item.id }
+                        val st = existing ?: RadioStation(
+                            id = item.id,
+                            name = item.title,
+                            url = item.url,
+                            country = item.subtitle.removePrefix("Rádio · "),
+                            favicon = item.logo,
+                        )
+                        if (st.url.isNotBlank()) playRadioAndRecord(st)
+                    }
+
+                    "music" -> {
+                        audioTracks.firstOrNull { it.id == item.id }?.let { playTrackAndRecord(it, audioTracks) }
+                    }
+
+                    "video" -> {
+                        videos.firstOrNull { it.id == item.id }?.let { playVideoAndRecord(it) }
+                    }
+                }
+            }
+
+            fun togglePinApp(packageName: String) {
+                val updated = if (pinnedAppPackages.contains(packageName)) {
+                    pinnedAppPackages - packageName
+                } else {
+                    pinnedAppPackages + packageName
+                }
+                pinnedAppPackages = updated
+                prefs.edit().putString("pinned_apps", updated.joinToString(",")).apply()
+            }
 
             fun checkUpdatesNow(repoOverride: String = updateRepo) {
                 scope.launch {
@@ -242,19 +502,33 @@ class MainActivity : ComponentActivity() {
                 )
             }
 
-            // Return smoothly to Launcher Home when Home button on the TV remote is pressed
+            // Hardware TV Remote key callbacks
             onHomeKeyPressed = {
                 engine.clearVideoOverlay()
                 showSettings = false
                 showNowPlaying = false
+                showGlobalSearch = false
                 noticeTarget = null
                 currentTab = AndroidTab.HOME
             }
+            onMenuKeyPressed = {
+                showGlobalSearch = false
+                showSettings = !showSettings
+            }
+            onSearchKeyPressed = {
+                showSettings = false
+                showGlobalSearch = true
+            }
+            onVoiceSearchQueryReceived = { spoken ->
+                searchInitialQuery = spoken
+                showGlobalSearch = true
+            }
 
             // Lock Back button to Launcher Home when acting as Default Launcher
-            BackHandler(enabled = launcherStatus.isLauncherModeActive) {
+            BackHandler(enabled = launcherStatus.isLauncherModeActive || showGlobalSearch || showSettings || showNowPlaying) {
                 when {
                     playback.activeVideo != null || playback.activeIptv != null -> engine.clearVideoOverlay()
+                    showGlobalSearch -> showGlobalSearch = false
                     showSettings -> showSettings = false
                     showNowPlaying -> showNowPlaying = false
                     noticeTarget != null -> noticeTarget = null
@@ -308,6 +582,15 @@ class MainActivity : ComponentActivity() {
                 rescanLocalMedia()
                 loadFootball()
                 loadRadio(radioCategory)
+                launch {
+                    weatherSummary = NetworkRepository.fetchLocalWeatherSummary()
+                }
+                launch {
+                    val previewChannels = NetworkRepository.fetchIptvItems(IptvSource.CANAIS, "all", userIptvPlaylists)
+                    if (previewChannels.isNotEmpty()) {
+                        quickIptvChannels = previewChannels.take(30)
+                    }
+                }
                 if (updateRepo.isNotBlank()) {
                     checkUpdatesNow(updateRepo)
                 }
@@ -364,6 +647,9 @@ class MainActivity : ComponentActivity() {
                                 palette = palette,
                                 title = playback.activeVideo?.title ?: "Vídeo",
                                 exoPlayer = engine.exoPlayer,
+                                videoFit = playback.videoFit,
+                                errorMessage = playback.errorMessage,
+                                onCycleFit = { engine.cycleVideoFit() },
                                 onClose = { engine.clearVideoOverlay() },
                             )
                         }
@@ -373,6 +659,29 @@ class MainActivity : ComponentActivity() {
                                 palette = palette,
                                 title = playback.activeIptv?.name ?: "IPTV",
                                 exoPlayer = engine.exoPlayer,
+                                activeChannel = playback.activeIptv,
+                                channels = playback.iptvQueue.ifEmpty { quickIptvChannels },
+                                videoFit = playback.videoFit,
+                                errorMessage = playback.errorMessage,
+                                onCycleFit = { engine.cycleVideoFit() },
+                                onReconnect = { engine.reconnectActiveIptv() },
+                                onStepChannel = { delta ->
+                                    engine.stepIptvChannel(delta)?.let { ch ->
+                                        recordRecent(
+                                            RecentMediaItem(
+                                                id = ch.id,
+                                                kind = "iptv",
+                                                title = ch.name,
+                                                subtitle = ch.epgNow?.title ?: ch.group.ifBlank { "TV ao Vivo" },
+                                                url = ch.url,
+                                                logo = ch.logo,
+                                            ),
+                                        )
+                                    }
+                                },
+                                onSelectChannel = { ch ->
+                                    playIptvAndRecord(ch, playback.iptvQueue.ifEmpty { quickIptvChannels })
+                                },
                                 onClose = { engine.clearVideoOverlay() },
                             )
                         }
@@ -384,6 +693,7 @@ class MainActivity : ComponentActivity() {
                                 wallpaperIndex = wallpaperIndex,
                                 isWide = isWide,
                                 launcherStatus = launcherStatus,
+                                hasParentalPin = parentalPinHash.isNotBlank(),
                                 updateInfo = updateInfo,
                                 updateRepo = updateRepo,
                                 updateChecking = updateChecking,
@@ -403,6 +713,17 @@ class MainActivity : ComponentActivity() {
                                     forceImmersiveState = enabled
                                     prefs.edit().putBoolean("force_immersive_launcher", enabled).apply()
                                     refreshLauncherStatus(intent)
+                                },
+                                onSetParentalPin = { pin ->
+                                    val hashed = hashPin(pin)
+                                    parentalPinHash = hashed
+                                    privateListUnlocked = false
+                                    prefs.edit().putString("parental_pin_hash", hashed).apply()
+                                },
+                                onClearParentalPin = {
+                                    parentalPinHash = ""
+                                    privateListUnlocked = true
+                                    prefs.edit().remove("parental_pin_hash").apply()
                                 },
                                 onSaveUpdateRepo = { raw ->
                                     val clean = AutoUpdater.sanitizeRepoSlug(raw)
@@ -463,13 +784,23 @@ class MainActivity : ComponentActivity() {
 
                         else -> {
                             Column(modifier = Modifier.fillMaxSize()) {
-                                // Clean Single-Row 3-Zone Top TV OS Launcher Bar (matches Web Viewer)
+                                // Clean Single-Row 3-Zone Top TV OS Launcher Bar (Search, Weather, Network, USB, Update, Clock, Settings)
                                 TvTopLauncherBar(
                                     palette = palette,
                                     currentTab = currentTab,
                                     updateAvailable = updateInfo?.updateAvailable == true,
                                     latestVersion = updateInfo?.latestVersion ?: BuildConfig.VERSION_NAME,
+                                    weather = weatherSummary,
+                                    hardwareStatus = hardwareStatus,
                                     onSelectTab = ::navigateTab,
+                                    onOpenSearch = {
+                                        searchInitialQuery = ""
+                                        showGlobalSearch = true
+                                    },
+                                    onOpenUsbMedia = {
+                                        rescanLocalMedia()
+                                        navigateTab(AndroidTab.MUSIC)
+                                    },
                                     onOpenSettings = { showSettings = true },
                                 )
 
@@ -487,20 +818,29 @@ class MainActivity : ComponentActivity() {
                                             videos = videos,
                                             matches = footballMatches,
                                             quickRadios = radioStations,
-                                            quickChannels = iptvItems,
+                                            quickChannels = iptvItems.ifEmpty { quickIptvChannels },
                                             installedApps = installedApps,
+                                            pinnedAppPackages = pinnedAppPackages,
+                                            recentHistory = recentHistory,
+                                            weather = weatherSummary,
+                                            hardwareStatus = hardwareStatus,
                                             launcherStatus = launcherStatus,
                                             updateInfo = updateInfo,
                                             isWide = isWide,
                                             onOpenTab = ::navigateTab,
                                             onOpenVideos = {
-                                                videos.firstOrNull()?.let { engine.playVideo(it) }
+                                                videos.firstOrNull()?.let { playVideoAndRecord(it) }
+                                            },
+                                            onOpenSearch = {
+                                                searchInitialQuery = ""
+                                                showGlobalSearch = true
                                             },
                                             onOpenSettings = { showSettings = true },
                                             onOpenNowPlaying = { showNowPlaying = true },
                                             onTogglePlayPause = { engine.togglePlayPause() },
-                                            onPlayChannel = { ch -> engine.playIptv(ch) },
-                                            onPlayRadio = { st -> engine.playRadio(st) },
+                                            onPlayChannel = { ch -> playIptvAndRecord(ch) },
+                                            onPlayRadio = { st -> playRadioAndRecord(st) },
+                                            onResumeRecent = ::resumeRecentItem,
                                             onLaunchApp = { pkg ->
                                                 InstalledAppsRepository.launchPackage(this@MainActivity, pkg)
                                             },
@@ -518,7 +858,7 @@ class MainActivity : ComponentActivity() {
                                             playback = playback,
                                             gridColumns = gridColumns,
                                             bottomInsetDp = 96,
-                                            onPlayTrack = { t, q -> engine.playTrack(t, q) },
+                                            onPlayTrack = { t, q -> playTrackAndRecord(t, q) },
                                             onRescan = ::rescanLocalMedia,
                                             onOpenNowPlaying = { showNowPlaying = true },
                                         )
@@ -532,6 +872,12 @@ class MainActivity : ComponentActivity() {
                                             loading = iptvLoading,
                                             gridColumns = gridColumns,
                                             bottomInsetDp = 96,
+                                            privateListLocked = parentalPinHash.isNotBlank() && !privateListUnlocked,
+                                            onUnlockPrivateList = { attempt ->
+                                                val ok = hashPin(attempt) == parentalPinHash
+                                                if (ok) privateListUnlocked = true
+                                                ok
+                                            },
                                             onSelectSource = { loadIptvCats(it) },
                                             onSelectCategory = { cat ->
                                                 iptvSelectedCat = cat
@@ -545,7 +891,7 @@ class MainActivity : ComponentActivity() {
                                                 iptvSelectedCat = null
                                                 iptvItems = emptyList()
                                             },
-                                            onPlayChannel = { ch -> engine.playIptv(ch) },
+                                            onPlayChannel = { ch -> playIptvAndRecord(ch, iptvItems) },
                                             onAddUserUrl = { url ->
                                                 scope.launch {
                                                     iptvLoading = true
@@ -569,7 +915,7 @@ class MainActivity : ComponentActivity() {
                                             gridColumns = gridColumns,
                                             bottomInsetDp = 96,
                                             onSelectCategory = ::loadRadio,
-                                            onPlayStation = { st -> engine.playRadio(st) },
+                                            onPlayStation = { st -> playRadioAndRecord(st) },
                                             onRefresh = { loadRadio(radioCategory) },
                                         )
 
@@ -585,8 +931,10 @@ class MainActivity : ComponentActivity() {
                                         AndroidTab.APPS -> TvAppsGridScreen(
                                             palette = palette,
                                             installedApps = installedApps,
+                                            pinnedAppPackages = pinnedAppPackages,
                                             launcherStatus = launcherStatus,
                                             gridColumns = gridColumns,
+                                            onTogglePinApp = ::togglePinApp,
                                             onLaunchApp = { pkg ->
                                                 InstalledAppsRepository.launchPackage(this@MainActivity, pkg)
                                             },
@@ -633,6 +981,28 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     }
+
+                    // Unified Global Search & Voice Overlay
+                    if (showGlobalSearch) {
+                        TvGlobalSearchOverlay(
+                            palette = palette,
+                            initialQuery = searchInitialQuery,
+                            channels = (iptvItems + quickIptvChannels).distinctBy { it.id },
+                            radios = radioStations,
+                            tracks = audioTracks,
+                            videos = videos,
+                            apps = installedApps,
+                            onStartVoiceSearch = { launchVoiceSearch() },
+                            onPlayChannel = { ch -> playIptvAndRecord(ch) },
+                            onPlayRadio = { st -> playRadioAndRecord(st) },
+                            onPlayTrack = { t -> playTrackAndRecord(t, audioTracks) },
+                            onPlayVideo = { v -> playVideoAndRecord(v) },
+                            onLaunchApp = { pkg ->
+                                InstalledAppsRepository.launchPackage(this@MainActivity, pkg)
+                            },
+                            onClose = { showGlobalSearch = false },
+                        )
+                    }
                 }
             }
         }
@@ -641,6 +1011,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         refreshLauncherStatus(intent)
+        refreshHardwareStatus()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -663,6 +1034,8 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        SystemStatusMonitor.unregisterNetworkCallback(this, networkCallback)
+        usbReceiver?.let { runCatching { unregisterReceiver(it) } }
         engine.release()
         super.onDestroy()
     }

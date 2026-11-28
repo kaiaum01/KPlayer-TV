@@ -1,8 +1,10 @@
 package io.kplayer.android.ui
 
+import androidx.annotation.OptIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,13 +31,18 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.List
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AspectRatio
 import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.Pause
@@ -74,6 +81,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -83,7 +91,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import coil.compose.AsyncImage
 import io.kplayer.android.data.AndroidTab
@@ -98,6 +108,7 @@ import io.kplayer.android.data.IptvSource
 import io.kplayer.android.data.KPLAYER_TERMS_PAGES
 import io.kplayer.android.data.RadioStation
 import io.kplayer.android.data.RepeatMode
+import io.kplayer.android.data.VideoFit
 import io.kplayer.android.data.VideoItem
 import io.kplayer.android.launcher.LauncherStatus
 import io.kplayer.android.player.PlaybackUiState
@@ -1284,48 +1295,281 @@ fun FullNowPlayingSheet(
     }
 }
 
+@OptIn(UnstableApi::class)
 @Composable
 fun VideoAndIptvPlayerOverlay(
     palette: KPlayerThemePalette,
     title: String,
     exoPlayer: ExoPlayer,
+    activeChannel: IptvChannel? = null,
+    channels: List<IptvChannel> = emptyList(),
+    videoFit: VideoFit = VideoFit.CONTAIN,
+    errorMessage: String? = null,
+    onCycleFit: () -> Unit = {},
+    onReconnect: () -> Unit = {},
+    onStepChannel: (Int) -> Unit = {},
+    onSelectChannel: (IptvChannel) -> Unit = {},
     onClose: () -> Unit,
 ) {
-    Column(
+    var showChannelDrawer by remember { mutableStateOf(false) }
+    val resizeMode = when (videoFit) {
+        VideoFit.CONTAIN -> AspectRatioFrameLayout.RESIZE_MODE_FIT
+        VideoFit.COVER -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+        VideoFit.ORIGINAL -> AspectRatioFrameLayout.RESIZE_MODE_FILL
+    }
+
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .background(Color.Black),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(palette.panel)
-                .padding(horizontal = 10.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton(onClick = onClose, modifier = Modifier.size(44.dp)) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Voltar", tint = palette.text)
-            }
-            Text(
-                text = title,
-                color = palette.text,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-        }
         AndroidView(
             factory = { ctx ->
                 PlayerView(ctx).apply {
                     player = exoPlayer
                     useController = true
+                    this.resizeMode = resizeMode
                 }
             },
+            update = { view ->
+                view.resizeMode = resizeMode
+            },
+            modifier = Modifier.fillMaxSize(),
+        )
+
+        // Top 10-Foot TV OSD Bar (Title, Live EPG, Aspect Ratio, Zapping, Reconnect)
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1f),
-        )
+                .align(Alignment.TopCenter)
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(Color.Black.copy(alpha = 0.86f), Color.Transparent),
+                    ),
+                )
+                .padding(horizontal = 18.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                IconButton(
+                    onClick = onClose,
+                    modifier = Modifier
+                        .size(42.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color.White.copy(alpha = 0.14f)),
+                ) {
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Voltar", tint = Color.White)
+                }
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = title,
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 17.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    val epgNow = activeChannel?.epgNow
+                    val epgNext = activeChannel?.epgNext
+                    if (epgNow != null) {
+                        Text(
+                            text = buildString {
+                                append("Agora: ${epgNow.title}")
+                                if (epgNow.startLabel.isNotBlank()) append(" (${epgNow.startLabel}-${epgNow.stopLabel})")
+                                if (epgNext != null) append("  ·  A seguir: ${epgNext.title}")
+                            },
+                            color = Color(0xFFD4D4D8),
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    } else if (activeChannel != null && activeChannel.group.isNotBlank()) {
+                        Text(
+                            text = "AO VIVO · ${activeChannel.group}",
+                            color = palette.accent,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                }
+
+                if (channels.size > 1) {
+                    IconButton(
+                        onClick = { onStepChannel(-1) },
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Color.White.copy(alpha = 0.14f)),
+                    ) {
+                        Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Canal anterior", tint = Color.White)
+                    }
+                    IconButton(
+                        onClick = { onStepChannel(1) },
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Color.White.copy(alpha = 0.14f)),
+                    ) {
+                        Icon(Icons.Rounded.KeyboardArrowUp, contentDescription = "Próximo canal", tint = Color.White)
+                    }
+                }
+
+                OutlinedButton(
+                    onClick = onCycleFit,
+                    shape = RoundedCornerShape(10.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = Color.White.copy(alpha = 0.12f),
+                        contentColor = Color.White,
+                    ),
+                ) {
+                    Icon(Icons.Rounded.AspectRatio, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(videoFit.label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                }
+
+                if (activeChannel != null) {
+                    IconButton(
+                        onClick = onReconnect,
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Color.White.copy(alpha = 0.14f)),
+                    ) {
+                        Icon(Icons.Rounded.Refresh, contentDescription = "Reconectar", tint = Color.White)
+                    }
+                }
+
+                if (channels.isNotEmpty()) {
+                    Button(
+                        onClick = { showChannelDrawer = !showChannelDrawer },
+                        shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (showChannelDrawer) palette.accent else Color.White.copy(alpha = 0.18f),
+                            contentColor = if (showChannelDrawer && !palette.isLight) Color(0xFF080A0C) else Color.White,
+                        ),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    ) {
+                        Icon(Icons.AutoMirrored.Rounded.List, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Canais (${channels.size})", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+
+            // Live EPG Progress Bar
+            val progressPct = activeChannel?.epgNow?.progressPct ?: 0
+            if (progressPct > 0) {
+                LinearProgressIndicator(
+                    progress = { (progressPct / 100f).coerceIn(0f, 1f) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(3.dp)
+                        .clip(CircleShape),
+                    color = palette.accent,
+                    trackColor = Color.White.copy(alpha = 0.2f),
+                )
+            }
+
+            // Auto-reconnect / stream status notice
+            if (!errorMessage.isNullOrBlank()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color(0xD918181B))
+                        .border(1.dp, palette.accent.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(errorMessage, color = Color.White, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                    Button(
+                        onClick = onReconnect,
+                        shape = RoundedCornerShape(8.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = palette.accent),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    ) {
+                        Text("Reconectar", color = if (palette.isLight) Color.White else Color(0xFF080A0C), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+
+        // Slide-over Right Zapping Channel Drawer (switch channels without exiting video)
+        if (showChannelDrawer && channels.isNotEmpty()) {
+            Column(
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .fillMaxHeight()
+                    .width(300.dp)
+                    .background(Color(0xEB0E1015))
+                    .border(1.dp, Color.White.copy(alpha = 0.12f))
+                    .padding(top = 74.dp, start = 14.dp, end = 14.dp, bottom = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    text = "Zapping de Canais",
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 15.sp,
+                )
+                LazyColumn(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    items(channels, key = { it.id }) { ch ->
+                        val isCurrent = ch.id == activeChannel?.id
+                        var focused by remember { mutableStateOf(false) }
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(
+                                    when {
+                                        isCurrent -> palette.accent.copy(alpha = 0.22f)
+                                        focused -> Color.White.copy(alpha = 0.14f)
+                                        else -> Color.White.copy(alpha = 0.06f)
+                                    },
+                                )
+                                .onFocusChanged { focused = it.isFocused }
+                                .border(
+                                    width = if (focused || isCurrent) 1.5.dp else 0.dp,
+                                    color = if (focused || isCurrent) palette.accent else Color.Transparent,
+                                    shape = RoundedCornerShape(12.dp),
+                                )
+                                .clickable {
+                                    onSelectChannel(ch)
+                                    showChannelDrawer = false
+                                }
+                                .focusable()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                        ) {
+                            Text(
+                                text = ch.name,
+                                color = if (isCurrent) palette.accent else Color.White,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = ch.epgNow?.title ?: ch.group.ifBlank { "Ao vivo" },
+                                color = Color(0xFFA1A1AA),
+                                fontSize = 11.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -1339,6 +1583,8 @@ fun IptvPortraitScreen(
     loading: Boolean,
     gridColumns: Int = 1,
     bottomInsetDp: Int = 148,
+    privateListLocked: Boolean = false,
+    onUnlockPrivateList: (String) -> Boolean = { true },
     onSelectSource: (IptvSource) -> Unit,
     onSelectCategory: (IptvCategory) -> Unit,
     onBackToCategories: () -> Unit,
@@ -1349,6 +1595,8 @@ fun IptvPortraitScreen(
     var query by remember { mutableStateOf("") }
     var userUrlInput by remember { mutableStateOf("https://") }
     var showAddUrl by remember { mutableStateOf(false) }
+    var pinAttempt by remember { mutableStateOf("") }
+    var pinError by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
@@ -1453,7 +1701,51 @@ fun IptvPortraitScreen(
         )
         Spacer(Modifier.height(10.dp))
 
-        if (loading) {
+        if (source == IptvSource.USUARIO && privateListLocked) {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Column(
+                    modifier = Modifier
+                        .widthIn(max = 420.dp)
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(palette.panel)
+                        .border(1.dp, palette.accent.copy(alpha = 0.4f), RoundedCornerShape(20.dp))
+                        .padding(22.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Icon(Icons.Rounded.Lock, contentDescription = null, tint = palette.accent, modifier = Modifier.size(32.dp))
+                    Text("Listas Privadas Bloqueadas por PIN", color = palette.text, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                    Text("Digite seu PIN de 4 dígitos para acessar suas listas do usuário.", color = palette.muted, fontSize = 12.sp, textAlign = TextAlign.Center)
+                    OutlinedTextField(
+                        value = pinAttempt,
+                        onValueChange = {
+                            pinAttempt = it.filter(Char::isDigit).take(4)
+                            pinError = false
+                        },
+                        label = { Text("PIN (4 dígitos)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    if (pinError) {
+                        Text("PIN incorreto. Tente novamente.", color = Color(0xFFEF4444), fontSize = 12.sp)
+                    }
+                    Button(
+                        onClick = {
+                            if (onUnlockPrivateList(pinAttempt)) {
+                                pinAttempt = ""
+                                pinError = false
+                            } else {
+                                pinError = true
+                            }
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = palette.accent),
+                        shape = RoundedCornerShape(12.dp),
+                    ) {
+                        Text("Desbloquear", color = palette.bg, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        } else if (loading) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(color = palette.accent)
             }
@@ -1815,6 +2107,7 @@ fun SettingsAndTermsSheet(
     wallpaperIndex: Int = 0,
     isWide: Boolean = false,
     launcherStatus: LauncherStatus = LauncherStatus(),
+    hasParentalPin: Boolean = false,
     updateInfo: AppUpdateInfo? = null,
     updateRepo: String = "",
     updateChecking: Boolean = false,
@@ -1825,12 +2118,16 @@ fun SettingsAndTermsSheet(
     onSelectWallpaper: (Int) -> Unit = {},
     onRequestDefaultLauncher: () -> Unit = {},
     onToggleForceImmersive: (Boolean) -> Unit = {},
+    onSetParentalPin: (String) -> Unit = {},
+    onClearParentalPin: () -> Unit = {},
     onSaveUpdateRepo: (String) -> Unit = {},
     onCheckUpdates: () -> Unit = {},
     onDownloadAndInstallUpdate: () -> Unit = {},
     onClose: () -> Unit,
 ) {
     var repoInput by remember(updateRepo) { mutableStateOf(updateRepo) }
+    var newPinInput by remember { mutableStateOf("") }
+    var pinFeedback by remember { mutableStateOf("") }
 
     Box(
         modifier = Modifier
@@ -1943,7 +2240,7 @@ fun SettingsAndTermsSheet(
                             Column {
                                 Text("Auto-Update (GitHub Releases & Updater)", color = palette.text, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                                 Text(
-                                    text = "Instalada: v${updateInfo?.currentVersion ?: "3.1.0"} · Mais recente: v${updateInfo?.latestVersion ?: "3.1.0"}",
+                                    text = "Instalada: v${updateInfo?.currentVersion ?: "3.2.0"} · Mais recente: v${updateInfo?.latestVersion ?: "3.2.0"}",
                                     color = palette.muted,
                                     fontSize = 12.sp,
                                 )
@@ -2047,6 +2344,79 @@ fun SettingsAndTermsSheet(
                                 }
                             }
                         }
+                    }
+                }
+            }
+
+            // 2.5 Parental PIN Lock for Private IPTV Lists
+            item {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(palette.panel)
+                        .border(1.dp, palette.text.copy(alpha = 0.12f), RoundedCornerShape(18.dp))
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Icon(Icons.Rounded.Lock, contentDescription = null, tint = palette.accent)
+                        Column {
+                            Text("Bloqueio por PIN (Listas Privadas)", color = palette.text, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                            Text(
+                                text = if (hasParentalPin) "Ativo — exige PIN de 4 dígitos para abrir listas do usuário." else "Desativado — defina um PIN de 4 dígitos para proteger suas listas.",
+                                color = palette.muted,
+                                fontSize = 12.sp,
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        OutlinedTextField(
+                            value = newPinInput,
+                            onValueChange = {
+                                newPinInput = it.filter(Char::isDigit).take(4)
+                                pinFeedback = ""
+                            },
+                            label = { Text("Novo PIN (4 dígitos)") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Button(
+                            onClick = {
+                                if (newPinInput.length == 4) {
+                                    onSetParentalPin(newPinInput)
+                                    newPinInput = ""
+                                    pinFeedback = "PIN salvo com criptografia SHA-256."
+                                } else {
+                                    pinFeedback = "Informe exatamente 4 números."
+                                }
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = palette.accent),
+                            shape = RoundedCornerShape(12.dp),
+                        ) {
+                            Text("Salvar PIN", color = palette.bg, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        }
+                        if (hasParentalPin) {
+                            OutlinedButton(
+                                onClick = {
+                                    onClearParentalPin()
+                                    pinFeedback = "Bloqueio por PIN removido."
+                                },
+                                shape = RoundedCornerShape(12.dp),
+                            ) {
+                                Text("Remover", color = palette.text, fontSize = 13.sp)
+                            }
+                        }
+                    }
+                    if (pinFeedback.isNotBlank()) {
+                        Text(pinFeedback, color = palette.accent, fontSize = 12.sp)
                     }
                 }
             }
@@ -2170,7 +2540,7 @@ fun AdaptiveNavRail(
                 Spacer(Modifier.width(10.dp))
                 Column {
                     Text("KPlayer TV", color = palette.text, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
-                    Text("v3.1.0", color = palette.accent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                    Text("v3.2.0", color = palette.accent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         }
