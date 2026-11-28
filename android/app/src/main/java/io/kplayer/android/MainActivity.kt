@@ -86,6 +86,7 @@ import io.kplayer.android.ui.TV_WALLPAPERS
 import io.kplayer.android.ui.TransparencyNoticeScreen
 import io.kplayer.android.ui.TvAmbientWallpaperBackdrop
 import io.kplayer.android.ui.TvAppsGridScreen
+import io.kplayer.android.ui.TvBottomNewsTicker
 import io.kplayer.android.ui.TvGlobalSearchOverlay
 import io.kplayer.android.ui.TvLauncherHomeScreen
 import io.kplayer.android.ui.TvTopLauncherBar
@@ -642,7 +643,7 @@ class MainActivity : ComponentActivity() {
                     val cats = NetworkRepository.fetchIptvCategories(IptvSource.CANAIS, userIptvPlaylists, false)
                     iptvCategories = cats
                     val sportsCat = cats.firstOrNull {
-                        it.title.contains("Esport", ignoreCase = true) ||
+                        it.name.contains("Esport", ignoreCase = true) ||
                             it.id.contains("Esport", ignoreCase = true)
                     } ?: cats.firstOrNull()
                     iptvSelectedCat = sportsCat
@@ -1116,6 +1117,20 @@ class MainActivity : ComponentActivity() {
                                         }
                                     }
                                 }
+
+                                // Broadcast News-Channel Style Bottom Ticker
+                                TvBottomNewsTicker(
+                                    palette = palette,
+                                    weather = weatherSummary,
+                                    newsHeadlines = newsHeadlines,
+                                    matches = footballMatches,
+                                    favoriteTeam = favoriteTeam,
+                                    quickChannels = iptvItems.ifEmpty { quickIptvChannels },
+                                    playback = playback,
+                                    onOpenTab = ::navigateTab,
+                                    onOpenMatch = ::openFootballMatch,
+                                    onPlayChannel = { ch -> playIptvAndRecord(ch) },
+                                )
                             }
                         }
                     }

@@ -56,6 +56,7 @@ import { TvNewsView } from './components/TvNewsView';
 import { TvWeatherView, WeatherGlyph } from './components/TvWeatherView';
 import { TvStorageView } from './components/TvStorageView';
 import { TvSettingsView } from './components/TvSettingsView';
+import { TvBottomTicker } from './components/TvBottomTicker';
 import {
   VIZ_LABELS,
   VinylArt,
@@ -1770,6 +1771,24 @@ export function App() {
             )}
           </div>
         </div>
+      )}
+
+      {/* Broadcast News-Channel Style Bottom Ticker */}
+      {!activeVideo && !screensaverActive && (
+        <TvBottomTicker
+          theme={theme}
+          weatherData={weatherData}
+          headlines={headlines}
+          matches={matches}
+          favoriteTeam={favoriteTeam}
+          quickChannels={quickChannels}
+          activeRadio={activeRadio}
+          activeTrack={activeTrack}
+          isAudioPlaying={isAudioPlaying}
+          onNavigate={handleLauncherNavigate}
+          onOpenMatch={handleOpenMatchStats}
+          onPlayChannel={(ch) => handlePlayIptvChannel(ch, 'Canais ao Vivo', quickChannels)}
+        />
       )}
 
       {/* Global TV Spotlight Search */}

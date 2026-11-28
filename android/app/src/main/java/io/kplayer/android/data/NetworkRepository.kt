@@ -1167,7 +1167,7 @@ object NetworkRepository {
         if (index == 1) return "Amanhã"
         return runCatching {
             val sdfIn = SimpleDateFormat("yyyy-MM-dd", Locale.US)
-            val parsed = sdfIn.parse(isoDate) ?: return isoDate.takeLast(5)
+            val parsed = sdfIn.parse(isoDate) ?: return@runCatching isoDate.takeLast(5)
             val sdfOut = SimpleDateFormat("EEE", Locale("pt", "BR"))
             sdfOut.format(parsed).replace(".", "").replaceFirstChar { it.uppercase() }
         }.getOrDefault(isoDate.takeLast(5))
@@ -1200,9 +1200,9 @@ object NetworkRepository {
         val meteoRaw = fetchText(meteoUrl) ?: return@withContext null
         runCatching {
             val root = JSONObject(meteoRaw)
-            val current = root.optJSONObject("current") ?: return@withContext null
+            val current = root.optJSONObject("current") ?: return@runCatching null
             val temp = current.optDouble("temperature_2m", Double.NaN)
-            if (temp.isNaN()) return@withContext null
+            if (temp.isNaN()) return@runCatching null
             val code = current.optInt("weather_code", 0)
             val isDay = current.optInt("is_day", 1) == 1
 

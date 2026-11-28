@@ -1,8 +1,15 @@
 package io.kplayer.android.ui
 
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -32,6 +39,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.ChevronLeft
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.History
@@ -103,7 +112,6 @@ import io.kplayer.android.data.VideoItem
 import io.kplayer.android.data.WeatherSummary
 import io.kplayer.android.launcher.LauncherStatus
 import io.kplayer.android.player.PlaybackUiState
-import kotlinx.coroutines.delay
 import io.kplayer.android.system.NetworkKind
 import io.kplayer.android.system.SystemHardwareStatus
 import io.kplayer.android.theme.KPlayerThemePalette
@@ -2100,3 +2108,380 @@ private fun SearchResultRow(
         }
     }
 }
+
+/**
+ * Broadcast News-Channel style lower-third ticker docked at the bottom of the TV screen.
+ * Smoothly rotates across: Weather forecast, Live news headlines, Favorite team score, and Live broadcast status.
+ */
+@Composable
+fun TvBottomNewsTicker(
+    palette: KPlayerThemePalette,
+    weather: WeatherSummary?,
+    newsHeadlines: List<NewsHeadline>,
+    matches: List<FootballMatch>,
+    favoriteTeam: String,
+    quickChannels: List<IptvChannel>,
+    playback: PlaybackUiState,
+    onOpenTab: (AndroidTab) -> Unit,
+    onOpenMatch: (FootballMatch) -> Unit,
+    onPlayChannel: (IptvChannel) -> Unit,
+) {
+    val slideLabels = remember { listOf("Clima", "Notícias", "Meu Time", "Ao Vivo") }
+    var activeSlide by remember { mutableIntStateOf(0) }
+    var newsIdx by remember { mutableIntStateOf(0) }
+    var liveIdx by remember { mutableIntStateOf(0) }
+    var paused by remember { mutableStateOf(false) }
+    var barFocused by remember { mutableStateOf(false) }
+
+    LaunchedEffect(paused, barFocused, newsHeadlines.size, quickChannels.size) {
+        if (paused || barFocused) return@LaunchedEffect
+        while (true) {
+            delay(6500L)
+            activeSlide = (activeSlide + 1) % slideLabels.size
+            if (activeSlide == 1 && newsHeadlines.isNotEmpty()) {
+                newsIdx = (newsIdx + 1) % newsHeadlines.size
+            }
+            if (activeSlide == 3 && quickChannels.isNotEmpty()) {
+                liveIdx = (liveIdx + 1) % quickChannels.size.coerceAtMost(12)
+            }
+        }
+    }
+
+    val favoriteMatch = remember(matches, favoriteTeam) {
+        val needle = normalizeTeamQuery(favoriteTeam)
+        if (needle.length >= 3) {
+            matches.firstOrNull { m ->
+                val h = normalizeTeamQuery(m.home)
+                val a = normalizeTeamQuery(m.away)
+                h.contains(needle) || needle.contains(h) || a.contains(needle) || needle.contains(a)
+            }
+        } else null
+    }
+    val tickerMatch = favoriteMatch
+        ?: matches.firstOrNull { it.state == "live" }
+        ?: matches.firstOrNull()
+    val liveMatchesCount = remember(matches) { matches.count { it.state == "live" } }
+    val featuredChannel = remember(quickChannels, liveIdx) {
+        if (quickChannels.isEmpty()) null else quickChannels[liveIdx % quickChannels.size]
+    }
+    val activeHeadline = remember(newsHeadlines, newsIdx) {
+        if (newsHeadlines.isEmpty()) null else newsHeadlines[newsIdx % newsHeadlines.size]
+    }
+
+    val badgeColor = if (activeSlide == 3) Color(0xFFDC2626) else palette.accent
+    val badgeTextColor = if (activeSlide == 3) {
+        Color.White
+    } else if (palette.isLight) {
+        Color.White
+    } else {
+        Color(0xFF080A0C)
+    }
+    val badgeIcon = when (activeSlide) {
+        0 -> if (weather?.isDay == false) Icons.Rounded.Cloud else Icons.Rounded.WbSunny
+        1 -> Icons.Rounded.Newspaper
+        2 -> Icons.Rounded.SportsSoccer
+        else -> if (playback.activeRadio != null && playback.isPlaying) Icons.Rounded.Radio else Icons.Rounded.Tv
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(palette.panel.copy(alpha = 0.96f)),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(1.dp)
+                .background(palette.text.copy(alpha = 0.14f)),
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(46.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            // Left Broadcast Category Block
+            Row(
+                modifier = Modifier
+                    .width(126.dp)
+                    .height(46.dp)
+                    .background(badgeColor)
+                    .clickable { activeSlide = (activeSlide + 1) % slideLabels.size }
+                    .padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                Icon(
+                    imageVector = badgeIcon,
+                    contentDescription = null,
+                    tint = badgeTextColor,
+                    modifier = Modifier.size(16.dp),
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = slideLabels[activeSlide],
+                    color = badgeTextColor,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
+                )
+            }
+
+            // Center Smoothly Animated Ticker Stage
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(46.dp)
+                    .onFocusChanged { barFocused = it.isFocused }
+                    .border(
+                        width = if (barFocused) 2.dp else 0.dp,
+                        color = if (barFocused) palette.accent else Color.Transparent,
+                    )
+                    .clickable {
+                        when (activeSlide) {
+                            0 -> onOpenTab(AndroidTab.HOME)
+                            1 -> onOpenTab(AndroidTab.HOME)
+                            2 -> if (tickerMatch != null) onOpenMatch(tickerMatch) else onOpenTab(AndroidTab.FOOTBALL)
+                            else -> if (featuredChannel != null) onPlayChannel(featuredChannel) else onOpenTab(AndroidTab.IPTV)
+                        }
+                    }
+                    .focusable()
+                    .padding(horizontal = 16.dp),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                AnimatedContent(
+                    targetState = Triple(activeSlide, newsIdx, liveIdx),
+                    transitionSpec = {
+                        (slideInVertically(animationSpec = tween(340)) { it / 2 } + fadeIn(tween(340))) togetherWith
+                            (slideOutVertically(animationSpec = tween(240)) { -it / 2 } + fadeOut(tween(240)))
+                    },
+                    label = "tvBottomNewsTickerSlide",
+                ) { (slide, _, _) ->
+                    when (slide) {
+                        // 0: CLIMA + PREVISÃO
+                        0 -> Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            if (weather != null) {
+                                Text(
+                                    text = "${weather.tempC}°C",
+                                    color = palette.accent,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                )
+                                val weekSummary = weather.daily.take(3).joinToString(" / ") { d ->
+                                    "${d.dayLabel} ${d.tempMaxC}°/${d.tempMinC}°"
+                                }
+                                Text(
+                                    text = buildString {
+                                        append("${weather.city} · ${weather.condition}")
+                                        if (weekSummary.isNotBlank()) append(" · $weekSummary")
+                                    },
+                                    color = palette.text,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            } else {
+                                Text(
+                                    text = "Atualizando previsão do tempo local e tendência da semana...",
+                                    color = palette.muted,
+                                    fontSize = 13.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+
+                        // 1: MANCHETES DE NOTÍCIAS
+                        1 -> Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            if (activeHeadline != null) {
+                                Text(
+                                    text = activeHeadline.source,
+                                    color = palette.accent,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                )
+                                Text(
+                                    text = "· ${activeHeadline.title}",
+                                    color = palette.text,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            } else {
+                                Text(
+                                    text = "Sincronizando principais manchetes do Brasil e do mundo...",
+                                    color = palette.muted,
+                                    fontSize = 13.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+
+                        // 2: PLACAR DO TIME FAVORITO
+                        2 -> Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            if (tickerMatch != null) {
+                                Text(
+                                    text = if (favoriteMatch != null) favoriteTeam else tickerMatch.league,
+                                    color = if (tickerMatch.state == "live") Color(0xFFEF4444) else palette.accent,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                )
+                                Text(
+                                    text = "· ${tickerMatch.home} ${tickerMatch.homeScore} × ${tickerMatch.awayScore} ${tickerMatch.away} · ${tickerMatch.status}",
+                                    color = palette.text,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            } else {
+                                Text(
+                                    text = "$favoriteTeam · Aguardando placares e jogos da rodada",
+                                    color = palette.muted,
+                                    fontSize = 13.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+
+                        // 3: STATUS DE TRANSMISSÕES AO VIVO
+                        else -> Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            val activeRadio = playback.activeRadio
+                            val activeTrack = playback.activeTrack
+                            when {
+                                activeRadio != null && playback.isPlaying -> {
+                                    Text(
+                                        text = "No ar agora",
+                                        color = Color(0xFFEF4444),
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        maxLines = 1,
+                                    )
+                                    Text(
+                                        text = "· Rádio ${activeRadio.name} · ${quickChannels.size} canais de TV ao vivo",
+                                        color = palette.text,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+
+                                activeTrack != null && playback.isPlaying -> {
+                                    Text(
+                                        text = "Tocando",
+                                        color = palette.accent,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                    )
+                                    Text(
+                                        text = "· ${activeTrack.title} — ${activeTrack.artist} · ${quickChannels.size} canais ao vivo",
+                                        color = palette.text,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+
+                                featuredChannel != null -> {
+                                    Text(
+                                        text = "${quickChannels.size} canais no ar",
+                                        color = Color(0xFFEF4444),
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        maxLines = 1,
+                                    )
+                                    val liveSportsNote = if (liveMatchesCount > 0) " · $liveMatchesCount jogos ao vivo" else ""
+                                    Text(
+                                        text = "· ${featuredChannel.name} (${featuredChannel.group})$liveSportsNote",
+                                        color = palette.text,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+
+                                else -> {
+                                    Text(
+                                        text = if (liveMatchesCount > 0) {
+                                            "$liveMatchesCount partidas ao vivo · Abrir grade de canais IPTV"
+                                        } else {
+                                            "Grade de TV ao vivo e rádios pronta para sintonizar"
+                                        },
+                                        color = palette.muted,
+                                        fontSize = 13.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Right Controls: Prev / Pause / Next + 4-Segment Indicator
+            Row(
+                modifier = Modifier.padding(horizontal = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                IconButton(
+                    onClick = { activeSlide = (activeSlide - 1 + slideLabels.size) % slideLabels.size },
+                    modifier = Modifier.size(32.dp),
+                ) {
+                    Icon(
+                        Icons.Rounded.ChevronLeft,
+                        contentDescription = "Item anterior",
+                        tint = palette.muted,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+                IconButton(
+                    onClick = { paused = !paused },
+                    modifier = Modifier.size(32.dp),
+                ) {
+                    Icon(
+                        if (paused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
+                        contentDescription = if (paused) "Retomar" else "Pausar",
+                        tint = if (paused) palette.accent else palette.muted,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+                IconButton(
+                    onClick = { activeSlide = (activeSlide + 1) % slideLabels.size },
+                    modifier = Modifier.size(32.dp),
+                ) {
+                    Icon(
+                        Icons.Rounded.ChevronRight,
+                        contentDescription = "Próximo item",
+                        tint = palette.muted,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
