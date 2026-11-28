@@ -1,0 +1,621 @@
+import React, { useMemo } from 'react';
+import {
+  AppWindow,
+  CloudSun,
+  Film,
+  HardDrive,
+  Home,
+  Music2,
+  Newspaper,
+  Pause,
+  Play,
+  Radio,
+  Settings,
+  Sparkles,
+  Trophy,
+  Tv,
+} from 'lucide-react';
+import type { KpTheme } from '../themes';
+import type {
+  FootballMatch,
+  IptvChannel,
+  MediaTrack,
+  NewsArticle,
+  RadioStation,
+  WeatherData,
+} from '../types';
+import { describeWeatherCode, formatWeatherLocationShort } from '../utils/weather';
+import { VinylArt, rgbToRgba, themeHairline } from './TvMediaVisuals';
+import { WeatherGlyph } from './TvWeatherView';
+
+export interface PinnedTvApp {
+  id: string;
+  name: string;
+  category: string;
+  packageName: string;
+  accentHex: string;
+  pinned: boolean;
+  url?: string;
+}
+
+export type LauncherTarget =
+  | 'iptv-live'
+  | 'iptv-movies'
+  | 'iptv-series'
+  | 'radio'
+  | 'music'
+  | 'videos'
+  | 'sports'
+  | 'news'
+  | 'weather'
+  | 'storage'
+  | 'apps'
+  | 'settings';
+
+function getGreeting(): string {
+  const h = new Date().getHours();
+  if (h < 12) return 'Bom dia';
+  if (h < 18) return 'Boa tarde';
+  return 'Boa noite';
+}
+
+export const TvLauncherHome: React.FC<{
+  theme: KpTheme;
+  wallpaperUrl: string;
+  wallpaperLabel: string;
+  weatherData: WeatherData | null;
+  matches: FootballMatch[];
+  headlines: NewsArticle[];
+  quickChannels: IptvChannel[];
+  quickRadios: RadioStation[];
+  pinnedApps: PinnedTvApp[];
+  activeTrack: MediaTrack | null;
+  activeRadio: RadioStation | null;
+  isAudioPlaying: boolean;
+  onNavigate: (target: LauncherTarget) => void;
+  onPlayChannel: (ch: IptvChannel) => void;
+  onPlayRadio: (st: RadioStation) => void;
+  onToggleAudioPlay: () => void;
+  onLaunchTvApp: (app: PinnedTvApp) => void;
+  onOpenDefaultSetup: () => void;
+  onCycleWallpaper: () => void;
+}> = ({
+  theme,
+  wallpaperUrl,
+  wallpaperLabel,
+  weatherData,
+  matches,
+  headlines,
+  quickChannels,
+  quickRadios,
+  pinnedApps,
+  activeTrack,
+  activeRadio,
+  isAudioPlaying,
+  onNavigate,
+  onPlayChannel,
+  onPlayRadio,
+  onToggleAudioPlay,
+  onLaunchTvApp,
+  onOpenDefaultSetup,
+  onCycleWallpaper,
+}) => {
+  const greeting = useMemo(() => getGreeting(), []);
+  const weatherInfo = weatherData
+    ? describeWeatherCode(weatherData.current.weatherCode, weatherData.current.isDay)
+    : null;
+
+  const builtInModules: Array<{
+    target: LauncherTarget;
+    title: string;
+    subtitle: string;
+    icon: React.ComponentType<{ className?: string; style?: React.CSSProperties }>;
+  }> = [
+    { target: 'iptv-live', title: 'TV ao Vivo', subtitle: 'Canais + Guia EPG', icon: Tv },
+    { target: 'iptv-movies', title: 'Filmes & Séries', subtitle: 'Catálogo sob demanda', icon: Film },
+    { target: 'radio', title: 'Rádio Online', subtitle: 'Brasil e mundo', icon: Radio },
+    { target: 'music', title: 'Músicas Hi-Fi', subtitle: 'Letras .LRC e EQ', icon: Music2 },
+    { target: 'videos', title: 'Vídeos Locais', subtitle: 'MP4, MKV e USB', icon: Play },
+    { target: 'sports', title: 'Placar da Bola', subtitle: 'Jogos ao vivo', icon: Trophy },
+    { target: 'news', title: 'Notícias', subtitle: 'Manchetes do dia', icon: Newspaper },
+    { target: 'weather', title: 'Clima', subtitle: 'Previsão 7 dias', icon: CloudSun },
+    { target: 'storage', title: 'Pen Drive USB', subtitle: 'Arquivos e listas', icon: HardDrive },
+    { target: 'apps', title: 'Apps da TV', subtitle: 'Apps instalados', icon: AppWindow },
+  ];
+
+  const featuredMatches = useMemo(() => {
+    const live = matches.filter((m) => m.state === 'in');
+    return (live.length > 0 ? live : matches).slice(0, 4);
+  }, [matches]);
+
+  const nowTitle = activeRadio ? activeRadio.name : activeTrack?.title || '';
+  const nowSub = activeRadio
+    ? `Rádio ao vivo · ${activeRadio.country || 'Brasil'}`
+    : activeTrack
+    ? `${activeTrack.artist} · ${activeTrack.format}`
+    : '';
+
+  return (
+    <div className="h-full overflow-y-auto pr-1 pb-10 space-y-10">
+      {/* 1. CINEMA SPOTLIGHT STAGE — Full-Bleed TV Launcher Hero */}
+      <section
+        className="relative rounded-3xl overflow-hidden min-h-[340px] lg:min-h-[380px] flex flex-col justify-between p-8 lg:p-11"
+        style={{
+          border: `1px solid ${rgbToRgba('rgb(255,255,255)', 0.12)}`,
+          boxShadow: '0 28px 80px rgba(0, 0, 0, 0.48)',
+        }}
+      >
+        <img
+          src={wallpaperUrl}
+          alt="Fundo KPlayer TV Launcher"
+          referrerPolicy="no-referrer"
+          className="absolute inset-0 w-full h-full object-cover transition-opacity duration-500"
+        />
+        <div className="absolute inset-0 bg-gradient-to-r from-black/90 via-black/62 to-black/20" />
+        <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-black/25" />
+
+        {/* Top subtle contextual line (zero pills) */}
+        <div className="relative z-10 flex flex-wrap items-center justify-between gap-4 text-sm text-zinc-200">
+          <div className="flex items-center gap-2.5 font-medium">
+            <span style={{ color: theme.accent }} className="font-bold">
+              {greeting}
+            </span>
+            {weatherData && weatherInfo && (
+              <>
+                <span aria-hidden="true" className="text-zinc-500">·</span>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('weather')}
+                  className="inline-flex items-center gap-1.5 hover:text-white transition-colors"
+                >
+                  <WeatherGlyph kind={weatherInfo.icon} className="w-4 h-4" color={theme.accent} />
+                  <span className="tabular-nums font-semibold">
+                    {Math.round(weatherData.current.temp)}°C
+                  </span>
+                  <span className="text-zinc-300">
+                    {weatherInfo.label} em {formatWeatherLocationShort(weatherData.location)}
+                  </span>
+                </button>
+              </>
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={onCycleWallpaper}
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-300 hover:text-white transition-colors whitespace-nowrap"
+          >
+            <Sparkles className="w-3.5 h-3.5" style={{ color: theme.accent }} />
+            Fundo: {wallpaperLabel}
+          </button>
+        </div>
+
+        {/* Center-Bottom Focal Anchor */}
+        <div className="relative z-10 mt-10 flex flex-col lg:flex-row lg:items-end justify-between gap-8">
+          <div className="max-w-2xl space-y-4">
+            <h1
+              className="text-4xl lg:text-5xl font-extrabold tracking-tight text-white leading-[1.08]"
+              style={{ textWrap: 'balance' }}
+            >
+              Tudo na sua TV, <span style={{ color: theme.accent }}>direto na tela inicial.</span>
+            </h1>
+            <p className="text-base text-zinc-200 leading-relaxed max-w-xl">
+              Canais IPTV com guia EPG, filmes, séries, rádios, músicas, esportes ao vivo, notícias, clima, pen drive USB e seus aplicativos Android reunidos em um só lançador.
+            </p>
+
+            <div className="pt-2 flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                onClick={() => onNavigate('iptv-live')}
+                className="inline-flex items-center gap-2.5 px-6 py-3.5 rounded-xl text-sm font-bold whitespace-nowrap transition-transform hover:scale-[1.02] active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                style={{
+                  backgroundColor: theme.accent,
+                  color: theme.isLight ? '#ffffff' : '#080a0c',
+                }}
+              >
+                <Tv className="w-4 h-4" />
+                Assistir TV ao Vivo
+              </button>
+
+              <button
+                type="button"
+                onClick={onOpenDefaultSetup}
+                className="inline-flex items-center gap-2 px-5 py-3.5 rounded-xl text-sm font-semibold text-white bg-white/12 hover:bg-white/22 backdrop-blur-md transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+              >
+                <Home className="w-4 h-4" />
+                Definir como Launcher Padrão
+              </button>
+            </div>
+          </div>
+
+          {/* Live Now Playing Mini-Card inside Hero when audio/radio is active */}
+          {(activeTrack || activeRadio) && (
+            <div
+              className="rounded-2xl p-4 flex items-center gap-4 backdrop-blur-md max-w-sm shrink-0"
+              style={{
+                backgroundColor: 'rgba(12, 14, 18, 0.76)',
+                border: '1px solid rgba(255, 255, 255, 0.14)',
+              }}
+            >
+              <VinylArt
+                theme={theme}
+                size={54}
+                spinning={isAudioPlaying}
+                coverUrl={activeRadio?.favicon || activeTrack?.coverUrl}
+                label={nowTitle}
+              />
+              <div className="min-w-0 flex-1">
+                <div className="text-[11px] font-semibold" style={{ color: theme.accent }}>
+                  {isAudioPlaying ? 'Tocando agora' : 'Pausado'}
+                </div>
+                <div className="text-sm font-bold text-white truncate">{nowTitle}</div>
+                <div className="text-xs text-zinc-300 truncate">{nowSub}</div>
+              </div>
+              <button
+                type="button"
+                onClick={onToggleAudioPlay}
+                className="w-10 h-10 rounded-full flex items-center justify-center shrink-0"
+                style={{
+                  backgroundColor: theme.accent,
+                  color: theme.isLight ? '#ffffff' : '#080a0c',
+                }}
+                aria-label={isAudioPlaying ? 'Pausar' : 'Continuar'}
+              >
+                {isAudioPlaying ? (
+                  <Pause className="w-4 h-4 fill-current" />
+                ) : (
+                  <Play className="w-4 h-4 fill-current ml-0.5" />
+                )}
+              </button>
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* 2. EMBEDDED LAUNCHER MODULES RAIL (Android TV 10-Foot Focus Cards) */}
+      <section className="space-y-4">
+        <div className="flex items-baseline justify-between gap-4">
+          <h2 className="text-lg font-bold tracking-tight">Central Embutida</h2>
+          <span className="text-xs" style={{ color: theme.muted }}>
+            Use as setas ou clique para abrir instantaneamente
+          </span>
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-4">
+          {builtInModules.map((mod) => {
+            const Icon = mod.icon;
+            return (
+              <button
+                key={mod.target}
+                type="button"
+                onClick={() => onNavigate(mod.target)}
+                className="group relative rounded-2xl p-5 text-left flex flex-col justify-between min-h-[126px] transition-all duration-200 hover:scale-[1.03] focus-visible:scale-[1.04] focus-visible:outline-none"
+                style={{
+                  backgroundColor: theme.panel,
+                  border: `1px solid ${themeHairline(theme)}`,
+                }}
+              >
+                <div className="flex items-center justify-between">
+                  <div
+                    className="w-11 h-11 rounded-xl flex items-center justify-center transition-colors"
+                    style={{ backgroundColor: rgbToRgba(theme.accent, 0.15) }}
+                  >
+                    <Icon className="w-5 h-5" style={{ color: theme.accent }} />
+                  </div>
+                </div>
+                <div className="mt-4">
+                  <div className="text-base font-bold leading-snug truncate">{mod.title}</div>
+                  <div className="text-xs mt-0.5 truncate" style={{ color: theme.muted }}>
+                    {mod.subtitle}
+                  </div>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* 3. PINNED ANDROID TV APPS ROW (Customizable TV Box App Launcher) */}
+      <section className="space-y-4">
+        <div className="flex items-center justify-between gap-4">
+          <div>
+            <h2 className="text-lg font-bold tracking-tight">Seus Apps do TV Box</h2>
+          </div>
+          <button
+            type="button"
+            onClick={() => onNavigate('apps')}
+            className="text-xs font-semibold hover:underline whitespace-nowrap"
+            style={{ color: theme.accent }}
+          >
+            Gerenciar e fixar apps
+          </button>
+        </div>
+
+        <div className="flex items-stretch gap-3.5 overflow-x-auto pb-2">
+          {pinnedApps
+            .filter((a) => a.pinned)
+            .map((app) => (
+              <button
+                key={app.id}
+                type="button"
+                onClick={() => onLaunchTvApp(app)}
+                className="w-44 shrink-0 rounded-2xl p-4 text-left flex flex-col justify-between gap-4 transition-all duration-200 hover:scale-[1.04] focus-visible:scale-[1.05] focus-visible:outline-none"
+                style={{
+                  backgroundColor: theme.panel,
+                  border: `1px solid ${themeHairline(theme)}`,
+                }}
+              >
+                <div
+                  className="w-11 h-11 rounded-xl flex items-center justify-center font-extrabold text-base text-white shadow-inner"
+                  style={{ backgroundColor: app.accentHex }}
+                >
+                  {app.name.slice(0, 2).toUpperCase()}
+                </div>
+                <div className="min-w-0">
+                  <div className="text-sm font-bold truncate">{app.name}</div>
+                  <div className="text-xs truncate mt-0.5" style={{ color: theme.muted }}>
+                    {app.category}
+                  </div>
+                </div>
+              </button>
+            ))}
+
+          <button
+            type="button"
+            onClick={() => onNavigate('apps')}
+            className="w-40 shrink-0 rounded-2xl p-4 text-left flex flex-col justify-center items-center gap-2 transition-all hover:scale-[1.03]"
+            style={{
+              backgroundColor: theme.elevated,
+              border: `1px dashed ${themeHairline(theme, true)}`,
+              color: theme.muted,
+            }}
+          >
+            <AppWindow className="w-6 h-6" style={{ color: theme.accent }} />
+            <span className="text-xs font-semibold text-center">Todos os Apps</span>
+          </button>
+        </div>
+      </section>
+
+      {/* 4. LIVE ZAP SHELF — Direct IPTV Channels & Radios right on the Home Screen */}
+      {(quickChannels.length > 0 || quickRadios.length > 0) && (
+        <section className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          {/* Quick IPTV Channels */}
+          <div className="lg:col-span-7 space-y-3.5">
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-bold tracking-tight">Zapping Rápido · IPTV</h2>
+              <button
+                type="button"
+                onClick={() => onNavigate('iptv-live')}
+                className="text-xs font-semibold hover:underline"
+                style={{ color: theme.accent }}
+              >
+                Ver grade completa
+              </button>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+              {quickChannels.slice(0, 6).map((ch, idx) => (
+                <button
+                  key={`${ch.id || ch.name}-${idx}`}
+                  type="button"
+                  onClick={() => onPlayChannel(ch)}
+                  className="rounded-xl p-3.5 text-left flex items-center gap-3 transition-all hover:scale-[1.02]"
+                  style={{
+                    backgroundColor: theme.panel,
+                    border: `1px solid ${themeHairline(theme)}`,
+                  }}
+                >
+                  <div
+                    className="w-10 h-10 rounded-lg shrink-0 overflow-hidden flex items-center justify-center"
+                    style={{ backgroundColor: theme.elevated }}
+                  >
+                    {ch.logo ? (
+                      <img
+                        src={ch.logo}
+                        alt={ch.name}
+                        referrerPolicy="no-referrer"
+                        className="w-full h-full object-contain p-1"
+                      />
+                    ) : (
+                      <Tv className="w-4 h-4" style={{ color: theme.accent }} />
+                    )}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="text-sm font-semibold truncate">{ch.name}</div>
+                    <div className="text-xs truncate" style={{ color: theme.muted }}>
+                      {ch.epgNow?.title || ch.group || 'Ao vivo'}
+                    </div>
+                  </div>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Quick Live Radios */}
+          <div className="lg:col-span-5 space-y-3.5">
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-bold tracking-tight">Rádios ao Vivo</h2>
+              <button
+                type="button"
+                onClick={() => onNavigate('radio')}
+                className="text-xs font-semibold hover:underline"
+                style={{ color: theme.accent }}
+              >
+                Abrir sintonizador
+              </button>
+            </div>
+            <div className="space-y-2.5">
+              {quickRadios.slice(0, 4).map((st) => {
+                const isThisPlaying = activeRadio?.uuid === st.uuid && isAudioPlaying;
+                return (
+                  <button
+                    key={st.uuid}
+                    type="button"
+                    onClick={() => onPlayRadio(st)}
+                    className="w-full rounded-xl px-4 py-3 text-left flex items-center justify-between gap-3 transition-all hover:scale-[1.01]"
+                    style={{
+                      backgroundColor: isThisPlaying
+                        ? rgbToRgba(theme.accent, 0.14)
+                        : theme.panel,
+                      border: isThisPlaying
+                        ? `1px solid ${theme.accent}`
+                        : `1px solid ${themeHairline(theme)}`,
+                    }}
+                  >
+                    <div className="min-w-0">
+                      <div className="text-sm font-semibold truncate">{st.name}</div>
+                      <div className="text-xs truncate" style={{ color: theme.muted }}>
+                        {st.country || 'Brasil'} · {st.codec || 'MP3'}
+                        {st.bitrate ? ` · ${st.bitrate} kbps` : ''}
+                      </div>
+                    </div>
+                    <span className="shrink-0" style={{ color: theme.accent }}>
+                      {isThisPlaying ? (
+                        <Pause className="w-4 h-4 fill-current" />
+                      ) : (
+                        <Play className="w-4 h-4 fill-current" />
+                      )}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* 5. LIVE SPORTS & BREAKING NEWS EMBEDDED ROW */}
+      <section className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        {/* Placar da Bola Embedded Strip */}
+        <div className="lg:col-span-6 space-y-3.5">
+          <div className="flex items-center justify-between">
+            <h2 className="text-lg font-bold tracking-tight">Placar da Bola</h2>
+            <button
+              type="button"
+              onClick={() => onNavigate('sports')}
+              className="text-xs font-semibold hover:underline"
+              style={{ color: theme.accent }}
+            >
+              Ver todos os jogos
+            </button>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {featuredMatches.length > 0 ? (
+              featuredMatches.map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => onNavigate('sports')}
+                  className="rounded-xl p-4 text-left space-y-2.5 transition-all hover:scale-[1.02]"
+                  style={{
+                    backgroundColor: theme.panel,
+                    border: `1px solid ${themeHairline(theme)}`,
+                  }}
+                >
+                  <div className="flex items-center justify-between text-xs" style={{ color: theme.muted }}>
+                    <span className="truncate">{m.league}</span>
+                    <span
+                      className="font-semibold shrink-0 tabular-nums"
+                      style={{ color: m.state === 'in' ? theme.accent : theme.muted }}
+                    >
+                      {m.status}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 text-sm font-bold">
+                    <span className="truncate flex-1">{m.home}</span>
+                    <span className="tabular-nums px-2" style={{ color: theme.accent }}>
+                      {m.score}
+                    </span>
+                    <span className="truncate flex-1 text-right">{m.away}</span>
+                  </div>
+                </button>
+              ))
+            ) : (
+              <button
+                type="button"
+                onClick={() => onNavigate('sports')}
+                className="sm:col-span-2 rounded-xl p-5 text-left text-sm"
+                style={{
+                  backgroundColor: theme.panel,
+                  border: `1px solid ${themeHairline(theme)}`,
+                  color: theme.muted,
+                }}
+              >
+                Abrir Placar da Bola para acompanhar campeonatos do Brasil e da Europa.
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Breaking News Embedded Strip */}
+        <div className="lg:col-span-6 space-y-3.5">
+          <div className="flex items-center justify-between">
+            <h2 className="text-lg font-bold tracking-tight">Manchetes na TV</h2>
+            <button
+              type="button"
+              onClick={() => onNavigate('news')}
+              className="text-xs font-semibold hover:underline"
+              style={{ color: theme.accent }}
+            >
+              Abrir jornal completo
+            </button>
+          </div>
+          <div
+            className="rounded-2xl divide-y overflow-hidden"
+            style={{
+              backgroundColor: theme.panel,
+              border: `1px solid ${themeHairline(theme)}`,
+              borderColor: themeHairline(theme),
+            }}
+          >
+            {headlines.length > 0 ? (
+              headlines.slice(0, 4).map((art) => (
+                <button
+                  key={art.id}
+                  type="button"
+                  onClick={() => onNavigate('news')}
+                  className="w-full px-4 py-3 text-left flex items-center justify-between gap-4 hover:bg-white/5 transition-colors"
+                  style={{ borderColor: themeHairline(theme) }}
+                >
+                  <div className="min-w-0">
+                    <div className="text-sm font-semibold line-clamp-1">{art.title}</div>
+                    <div className="text-xs mt-0.5 truncate" style={{ color: theme.muted }}>
+                      {art.source} · {art.categoryLabel || 'Brasil'}
+                    </div>
+                  </div>
+                </button>
+              ))
+            ) : (
+              <button
+                type="button"
+                onClick={() => onNavigate('news')}
+                className="w-full p-5 text-left text-sm"
+                style={{ color: theme.muted }}
+              >
+                Abrir leitor de notícias em português para tela grande.
+              </button>
+            )}
+          </div>
+        </div>
+      </section>
+
+      {/* 6. SYSTEM & LAUNCHER PREFERENCES FOOTER STRIP */}
+      <section
+        className="pt-6 border-t flex flex-wrap items-center justify-between gap-4 text-xs"
+        style={{ borderColor: themeHairline(theme), color: theme.muted }}
+      >
+        <div>
+          KPlayer TV Launcher v3.0.0 · Controle remoto: Setas navegam · OK abre · ESC volta ao Início · / Busca global · S Modo Ambiente
+        </div>
+        <button
+          type="button"
+          onClick={() => onNavigate('settings')}
+          className="inline-flex items-center gap-1.5 font-semibold hover:underline"
+          style={{ color: theme.text }}
+        >
+          <Settings className="w-3.5 h-3.5" style={{ color: theme.accent }} />
+          Personalizar Launcher, Temas e Controle Parental
+        </button>
+      </section>
+    </div>
+  );
+};

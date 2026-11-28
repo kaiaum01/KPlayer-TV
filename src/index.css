@@ -45,6 +45,14 @@
   border-radius: 9999px;
 }
 
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
 @keyframes kp-vinyl-spin {
   from {
     transform: rotate(0deg);

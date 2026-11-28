@@ -25,6 +25,7 @@ import { rgbToRgba, themeHairline, tvCardStyle, tvPanelStyle } from './TvMediaVi
 interface TvIptvViewProps {
   theme: KpTheme;
   adultUnlocked: boolean;
+  initialSource?: IptvSourceKey;
   onPlayChannel: (channel: IptvChannel, sourceLabel: string) => void;
   notify: (msg: string) => void;
 }
@@ -39,6 +40,7 @@ const BASE_SOURCES: Array<{ key: IptvSourceKey; label: string }> = [
 export const TvIptvView: React.FC<TvIptvViewProps> = ({
   theme,
   adultUnlocked,
+  initialSource,
   onPlayChannel,
   notify,
 }) => {
@@ -50,7 +52,11 @@ export const TvIptvView: React.FC<TvIptvViewProps> = ({
     [adultUnlocked]
   );
 
-  const [source, setSource] = useState<IptvSourceKey>('canais');
+  const [source, setSource] = useState<IptvSourceKey>(initialSource ?? 'canais');
+
+  useEffect(() => {
+    if (initialSource) setSource(initialSource);
+  }, [initialSource]);
   const [adultProvider, setAdultProvider] = useState<'pornhub' | 'xvideos'>('pornhub');
   const effectiveSource: IptvSourceKey =
     source === 'adult18' && adultProvider === 'xvideos' ? 'xvideos' : source;
