@@ -57,6 +57,14 @@ import { TvWeatherView, WeatherGlyph } from './components/TvWeatherView';
 import { TvStorageView } from './components/TvStorageView';
 import { TvSettingsView } from './components/TvSettingsView';
 import { TvBottomTicker } from './components/TvBottomTicker';
+import { FlixWhosWatchingModal } from './components/FlixWidgets';
+import {
+  DEFAULT_FLIX_CONFIG,
+  FLIX_LOOK_SPECS,
+  mergeFlixConfig,
+  type FlixLauncherConfig,
+  type FlixLookTheme,
+} from './flixSettings';
 import {
   VIZ_LABELS,
   VinylArt,
@@ -262,11 +270,30 @@ export function App() {
   );
   const [selectedSportsMatch, setSelectedSportsMatch] = useState<FootballMatch | null>(null);
   const [pendingNoticeTarget, setPendingNoticeTarget] = useState<TvSection | null>(null);
+  const [flixConfig, setFlixConfig] = useState<FlixLauncherConfig>(() =>
+    mergeFlixConfig(readStored<unknown>('flixConfig', DEFAULT_FLIX_CONFIG))
+  );
+  const [profilesOpen, setProfilesOpen] = useState(false);
   const [screensaverActive, setScreensaverActive] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [defaultSetupOpen, setDefaultSetupOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    writeStored('flixConfig', flixConfig);
+    setScreensaverSec(flixConfig.idleSeconds);
+  }, [flixConfig]);
+
+  const updateFlixConfig = useCallback((patch: Partial<FlixLauncherConfig>) => {
+    setFlixConfig((prev) => ({ ...prev, ...patch }));
+  }, []);
+
+  const handleSelectLookTheme = useCallback((look: FlixLookTheme) => {
+    const spec = FLIX_LOOK_SPECS[look];
+    setFlixConfig((prev) => ({ ...prev, lookTheme: look }));
+    setThemeIdx(spec.themeIndex);
+  }, []);
 
   const handleBootFinish = useCallback(() => setShowBoot(false), []);
 
@@ -902,6 +929,80 @@ export function App() {
     [notify]
   );
 
+  const handleExportBackup = useCallback(() => {
+    const payload = {
+      app: 'KPlayer TV',
+      version: '0.0.1',
+      exportedAt: new Date().toISOString(),
+      themeIdx,
+      favoriteTeam,
+      pinnedApps,
+      flixConfig,
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `kplayer-tv-backup-v0.0.1.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    notify('Backup das configurações exportado (.json).');
+  }, [themeIdx, favoriteTeam, pinnedApps, flixConfig, notify]);
+
+  const handleImportBackup = useCallback(
+    (rawJson: string) => {
+      try {
+        const parsed = JSON.parse(rawJson) as {
+          themeIdx?: number;
+          favoriteTeam?: string;
+          pinnedApps?: PinnedTvApp[];
+          flixConfig?: Partial<FlixLauncherConfig>;
+        };
+        if (typeof parsed.themeIdx === 'number') setThemeIdx(parsed.themeIdx);
+        if (typeof parsed.favoriteTeam === 'string' && parsed.favoriteTeam.trim()) {
+          setFavoriteTeam(parsed.favoriteTeam.trim());
+        }
+        if (Array.isArray(parsed.pinnedApps) && parsed.pinnedApps.length > 0) {
+          setPinnedApps(parsed.pinnedApps);
+        }
+        if (parsed.flixConfig) {
+          setFlixConfig(mergeFlixConfig(parsed.flixConfig));
+        }
+        notify('Backup restaurado com sucesso!');
+      } catch {
+        notify('Arquivo de backup inválido. Selecione um JSON gerado pelo KPlayer TV.');
+      }
+    },
+    [notify]
+  );
+
+  const handleResetFlixDefaults = useCallback(() => {
+    setFlixConfig(DEFAULT_FLIX_CONFIG);
+    setThemeIdx(FLIX_LOOK_SPECS[DEFAULT_FLIX_CONFIG.lookTheme].themeIndex);
+    notify('Configurações Flix restauradas para o padrão v0.0.1.');
+  }, [notify]);
+
+  const handleAddProfile = useCallback(
+    (name: string) => {
+      const colors = ['#E50914', '#5AA9FF', '#8B5CF6', '#10B981', '#F59E0B', '#EC4899'];
+      const color = colors[flixConfig.profiles.length % colors.length];
+      const initials = name
+        .split(/\s+/)
+        .map((w) => w[0] || '')
+        .join('')
+        .slice(0, 2)
+        .toUpperCase();
+      const id = `profile-${Date.now()}`;
+      setFlixConfig((prev) => ({
+        ...prev,
+        activeProfileId: id,
+        profiles: [...prev.profiles, { id, name, initials: initials || 'TV', color }],
+      }));
+      notify(`Perfil "${name}" criado e ativado.`);
+    },
+    [flixConfig.profiles.length, notify]
+  );
+
   // Local media file handlers
   const handleAudioFilesSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files ?? []);
@@ -1334,8 +1435,7 @@ export function App() {
         {section === 'home' && (
           <TvLauncherHome
             theme={theme}
-            wallpaperUrl={wallpaper.url}
-            wallpaperLabel={wallpaper.label}
+            flixConfig={flixConfig}
             weatherData={weatherData}
             matches={matches}
             headlines={headlines}
@@ -1348,6 +1448,9 @@ export function App() {
             activeRadio={activeRadio}
             isAudioPlaying={isAudioPlaying}
             launcherModeActive={launcherModeActive}
+            onUpdateFlixConfig={updateFlixConfig}
+            onOpenProfiles={() => setProfilesOpen(true)}
+            onOpenSceneryMode={() => setScreensaverActive(true)}
             onNavigate={handleLauncherNavigate}
             onOpenMatch={handleOpenMatchStats}
             onSelectFavoriteTeam={(team) => {
@@ -1362,9 +1465,13 @@ export function App() {
               notify('Histórico recente limpo.');
             }}
             onToggleAudioPlay={toggleAudioPlayPause}
+            onTogglePinApp={(id) =>
+              setPinnedApps((prev) =>
+                prev.map((a) => (a.id === id ? { ...a, pinned: !a.pinned } : a))
+              )
+            }
             onLaunchTvApp={handleLaunchTvApp}
             onOpenDefaultSetup={() => setDefaultSetupOpen(true)}
-            onCycleWallpaper={() => setWallpaperIdx((w) => (w + 1) % WALLPAPERS.length)}
           />
         )}
 
@@ -1649,6 +1756,7 @@ export function App() {
           <TvSettingsView
             theme={theme}
             themeIdx={themeIdx}
+            flixConfig={flixConfig}
             lang={lang}
             uiSfxEnabled={uiSfx}
             eqPreset={eqPreset}
@@ -1661,6 +1769,11 @@ export function App() {
             launcherModeActive={launcherModeActive}
             homeIntentDetected={homeIntentDetected}
             isFullscreen={isFullscreen}
+            onUpdateFlixConfig={updateFlixConfig}
+            onSelectLookTheme={handleSelectLookTheme}
+            onExportBackup={handleExportBackup}
+            onImportBackup={handleImportBackup}
+            onResetFlixDefaults={handleResetFlixDefaults}
             onSelectTheme={setThemeIdx}
             onSelectLang={setLang}
             onToggleUiSfx={() => setUiSfx((v) => !v)}
@@ -1930,10 +2043,27 @@ export function App() {
         />
       )}
 
-      {/* Ambient TV Screensaver */}
+      {/* Who's Watching Profile Switcher Modal */}
+      {profilesOpen && (
+        <FlixWhosWatchingModal
+          profiles={flixConfig.profiles}
+          activeProfileId={flixConfig.activeProfileId}
+          accentColor={FLIX_LOOK_SPECS[flixConfig.lookTheme].accentHex}
+          onSelectProfile={(id) => {
+            updateFlixConfig({ activeProfileId: id });
+            const p = flixConfig.profiles.find((x) => x.id === id);
+            if (p) notify(`Perfil alternado para ${p.name}.`);
+          }}
+          onAddProfile={handleAddProfile}
+          onClose={() => setProfilesOpen(false)}
+        />
+      )}
+
+      {/* Ambient TV Scenery / Screensaver */}
       {screensaverActive && !activeVideo && (
         <ScreensaverOverlay
           theme={theme}
+          flixConfig={flixConfig}
           vizStyle={screensaverViz}
           showClock={screensaverClock}
           isPlaying={isAudioPlaying}

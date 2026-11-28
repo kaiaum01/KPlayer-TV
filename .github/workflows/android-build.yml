@@ -33,7 +33,7 @@ jobs:
         with:
           gradle-version: '8.10.2'
 
-      - name: Preparar Keystore fixa de Release (opcional para Auto-Update)
+      - name: Preparar Keystore fixa de Release (Auto-Update sem conflito)
         id: signing
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -41,10 +41,11 @@ jobs:
           if [ -n "${ANDROID_KEYSTORE_BASE64:-}" ]; then
             echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/release-keystore.jks
             echo "keystore_path=release-keystore.jks" >> "$GITHUB_OUTPUT"
-            echo "Keystore fixa preparada para assinatura estável do Auto-Update."
+            echo "Keystore privada dos secrets preparada para assinatura de Release."
           else
             echo "keystore_path=" >> "$GITHUB_OUTPUT"
-            echo "Sem Keystore fixa nos secrets; compilando com assinatura padrão."
+            echo "Usando keystore fixa do repositório (android/debug.keystore) para garantir atualizações sem conflito de assinatura."
+            keytool -list -keystore android/debug.keystore -storetype PKCS12 -storepass android -alias androiddebugkey | grep -E "Alias|SHA-256" || true
           fi
 
       - name: Compilar APK KPlayer TV (Android TV Box)

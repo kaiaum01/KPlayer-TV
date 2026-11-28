@@ -2,6 +2,8 @@ package io.kplayer.android.updater
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageInfo
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -343,6 +345,62 @@ object AutoUpdater {
             tmpFile.delete()
             ApkDownloadResult.Error("Erro no download: ${err.localizedMessage ?: "verifique a conexão"}")
         }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun extractSigningDigests(info: PackageInfo?): Set<String> {
+        if (info == null) return emptySet()
+        val signatures = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val signingInfo = info.signingInfo ?: return emptySet()
+            if (signingInfo.hasMultipleSigners()) {
+                signingInfo.apkContentsSigners
+            } else {
+                signingInfo.signingCertificateHistory
+            }
+        } else {
+            info.signatures
+        } ?: return emptySet()
+
+        val md = MessageDigest.getInstance("SHA-256")
+        return signatures.mapNotNull { sig ->
+            runCatching {
+                md.digest(sig.toByteArray()).joinToString("") { "%02x".format(it) }
+            }.getOrNull()
+        }.toSet()
+    }
+
+    /**
+     * Checks whether the downloaded APK is signed with a certificate compatible
+     * with the currently installed KPlayer TV package. Returns true if compatible
+     * or if verification cannot be determined safely.
+     */
+    @Suppress("DEPRECATION")
+    fun hasCompatibleSignature(context: Context, apkFile: File): Boolean {
+        return runCatching {
+            val pm = context.packageManager
+            val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                PackageManager.GET_SIGNING_CERTIFICATES
+            } else {
+                PackageManager.GET_SIGNATURES
+            }
+            val installedInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                pm.getPackageInfo(context.packageName, PackageManager.PackageInfoFlags.of(flags.toLong()))
+            } else {
+                pm.getPackageInfo(context.packageName, flags)
+            }
+            val archiveInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                pm.getPackageArchiveInfo(apkFile.absolutePath, PackageManager.PackageInfoFlags.of(flags.toLong()))
+            } else {
+                pm.getPackageArchiveInfo(apkFile.absolutePath, flags)
+            }
+            val installedCerts = extractSigningDigests(installedInfo)
+            val apkCerts = extractSigningDigests(archiveInfo)
+            if (installedCerts.isEmpty() || apkCerts.isEmpty()) {
+                true
+            } else {
+                installedCerts.any { it in apkCerts }
+            }
+        }.getOrDefault(true)
     }
 
     /**

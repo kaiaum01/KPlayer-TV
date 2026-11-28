@@ -34,6 +34,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -102,6 +103,7 @@ import io.kplayer.android.R
 import io.kplayer.android.data.AndroidTab
 import io.kplayer.android.data.AppUpdateInfo
 import io.kplayer.android.data.AudioTrack
+import io.kplayer.android.data.FlixLauncherSettingsState
 import io.kplayer.android.data.FootballMatch
 import io.kplayer.android.data.InstalledTvApp
 import io.kplayer.android.data.IptvChannel
@@ -402,7 +404,18 @@ fun TvTopLauncherBar(
 fun TvAmbientWallpaperBackdrop(
     palette: KPlayerThemePalette,
     wallpaper: TvWallpaperPreset,
+    bgDimming: String = "medium",
 ) {
+    val imgAlpha = when (bgDimming) {
+        "low" -> 0.34f
+        "high" -> 0.10f
+        else -> 0.22f
+    }
+    val topOverlay = when (bgDimming) {
+        "low" -> 0.72f
+        "high" -> 0.92f
+        else -> 0.84f
+    }
     Box(modifier = Modifier.fillMaxSize()) {
         Image(
             painter = painterResource(id = wallpaper.resId),
@@ -410,7 +423,7 @@ fun TvAmbientWallpaperBackdrop(
             contentScale = ContentScale.Crop,
             modifier = Modifier
                 .fillMaxSize()
-                .alpha(0.18f),
+                .alpha(imgAlpha),
         )
         Box(
             modifier = Modifier
@@ -418,7 +431,7 @@ fun TvAmbientWallpaperBackdrop(
                 .background(
                     Brush.verticalGradient(
                         colors = listOf(
-                            palette.bg.copy(alpha = 0.84f),
+                            palette.bg.copy(alpha = topOverlay),
                             palette.bg.copy(alpha = 0.96f),
                         ),
                     ),
@@ -502,6 +515,8 @@ fun TvLauncherHomeScreen(
     onLaunchApp: (String) -> Unit,
     onRequestDefaultLauncher: () -> Unit,
     onCycleWallpaper: () -> Unit,
+    flixSettings: FlixLauncherSettingsState = FlixLauncherSettingsState(),
+    onOpenScenery: () -> Unit = {},
 ) {
     val greeting = remember { currentGreeting() }
     val heroCtaFocusRequester = remember { FocusRequester() }
@@ -576,7 +591,66 @@ fun TvLauncherHomeScreen(
         ),
         verticalArrangement = Arrangement.spacedBy(24.dp),
     ) {
+        // 0. FLIX LAUNCHER HEADER: Duo Clock + Sunrise/Sunset Sun Arc + Weather + Ambient Scenery
+        item {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(palette.panel.copy(alpha = 0.72f))
+                    .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(20.dp))
+                    .padding(horizontal = 20.dp, vertical = 14.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(20.dp),
+                ) {
+                    FlixDuoClockCompose(settings = flixSettings, large = false)
+                    if (isWide && flixSettings.showSunArc) {
+                        FlixSunArcCompose()
+                    }
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    if (weather != null) {
+                        val tempStr = if (flixSettings.tempFahrenheit) {
+                            "${(weather.tempC * 9 / 5) + 32}°F"
+                        } else {
+                            "${weather.tempC}°C"
+                        }
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text(
+                                text = "$tempStr · ${weather.condition}",
+                                color = palette.text,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Text(
+                                text = "${weather.city} · Perfil ${flixSettings.activeProfile}",
+                                color = palette.muted,
+                                fontSize = 11.sp,
+                            )
+                        }
+                    }
+                    OutlinedButton(
+                        onClick = onOpenScenery,
+                        shape = CircleShape,
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                    ) {
+                        Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = palette.accent, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Paisagem", color = palette.text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+        }
+
         // 1. CINEMA SPOTLIGHT HERO STAGE — 4-Slide Auto-Rotating Hub (Weather+Week · News · Favorite Team · Live TV)
+        if (flixSettings.showBillboard) {
         item {
             Box(
                 modifier = Modifier
@@ -648,7 +722,7 @@ fun TvLauncherHomeScreen(
                                 if (launcherStatus.isLauncherModeActive) {
                                     append("· Modo Lançador Padrão")
                                 } else {
-                                    append("· KPlayer TV v3.4.0")
+                                    append("· KPlayer TV v0.0.1")
                                 }
                             }
                             Text(
@@ -1139,6 +1213,7 @@ fun TvLauncherHomeScreen(
                 }
             }
         }
+        }
 
         // Optional USB Flash Drive Connected Strip
         if (hardwareStatus.usbConnected) {
@@ -1417,43 +1492,162 @@ fun TvLauncherHomeScreen(
                             palette = palette,
                             app = app,
                             isPinned = pinnedAppPackages.contains(app.packageName),
+                            flixSettings = flixSettings,
                             onClick = { onLaunchApp(app.packageName) },
                         )
                     }
-                    item {
-                        var focused by remember { mutableStateOf(false) }
-                        val scale by animateFloatAsState(if (focused) 1.04f else 1f, label = "allAppsScale")
-                        Column(
-                            modifier = Modifier
-                                .width(148.dp)
-                                .height(118.dp)
-                                .graphicsLayer {
-                                    scaleX = scale
-                                    scaleY = scale
-                                }
-                                .clip(RoundedCornerShape(18.dp))
-                                .background(palette.elevated)
-                                .onFocusChanged { focused = it.isFocused }
-                                .border(
-                                    width = if (focused) 2.dp else 1.dp,
-                                    color = if (focused) palette.accent else palette.text.copy(alpha = 0.12f),
-                                    shape = RoundedCornerShape(18.dp),
-                                )
-                                .clickable { onOpenTab(AndroidTab.APPS) }
-                                .focusable()
-                                .padding(14.dp),
-                            verticalArrangement = Arrangement.Center,
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
-                            Icon(Icons.Rounded.Apps, contentDescription = null, tint = palette.accent, modifier = Modifier.size(26.dp))
-                            Spacer(Modifier.height(8.dp))
-                            Text(
-                                text = "Todos os Apps",
-                                color = palette.text,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                textAlign = TextAlign.Center,
+                    if (flixSettings.showAllAppsTile) {
+                        item {
+                            var focused by remember { mutableStateOf(false) }
+                            val scale by animateFloatAsState(
+                                if (focused && flixSettings.focusMotion != "none") 1.05f else 1f,
+                                label = "allAppsScale",
                             )
+                            Column(
+                                modifier = Modifier
+                                    .width(148.dp)
+                                    .height(118.dp)
+                                    .graphicsLayer {
+                                        scaleX = scale
+                                        scaleY = scale
+                                    }
+                                    .clip(RoundedCornerShape(18.dp))
+                                    .background(palette.elevated)
+                                    .onFocusChanged { focused = it.isFocused }
+                                    .border(
+                                        width = if (focused) 2.dp else 1.dp,
+                                        color = if (focused) palette.accent else palette.text.copy(alpha = 0.12f),
+                                        shape = RoundedCornerShape(18.dp),
+                                    )
+                                    .clickable { onOpenTab(AndroidTab.APPS) }
+                                    .focusable()
+                                    .padding(14.dp),
+                                verticalArrangement = Arrangement.Center,
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                Icon(Icons.Rounded.Apps, contentDescription = null, tint = palette.accent, modifier = Modifier.size(26.dp))
+                                Spacer(Modifier.height(8.dp))
+                                Text(
+                                    text = "Todos os Apps",
+                                    color = palette.text,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    textAlign = TextAlign.Center,
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Optional Integrated All Apps Grid right on the Home screen (Flix Launcher mode)
+                if (flixSettings.showAllAppsRow && installedApps.isNotEmpty()) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = "Grade Completa de Apps (${installedApps.size})",
+                        color = palette.muted,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    val gridCols = if (isWide) 5 else 2
+                    installedApps.take(20).chunked(gridCols).forEach { rowApps ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            rowApps.forEach { app ->
+                                TvAppLauncherTile(
+                                    palette = palette,
+                                    app = app,
+                                    isPinned = pinnedAppPackages.contains(app.packageName),
+                                    flixSettings = flixSettings,
+                                    onClick = { onLaunchApp(app.packageName) },
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                            repeat(gridCols - rowApps.size) {
+                                Spacer(Modifier.weight(1f))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 4.5 TOP 10 EM ALTA (Flix Launcher Numbered Row)
+        if (flixSettings.showTopTen && quickChannels.isNotEmpty()) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "Top 10 Em Alta Hoje",
+                            color = palette.text,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Text(
+                            text = "IPTV & Ao Vivo",
+                            color = palette.accent,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        itemsIndexed(quickChannels.take(10), key = { idx, ch -> "top10_${idx}_${ch.id}" }) { idx, ch ->
+                            var focused by remember { mutableStateOf(false) }
+                            val scale by animateFloatAsState(
+                                if (focused && flixSettings.focusMotion != "none") 1.05f else 1f,
+                                label = "top10Scale",
+                            )
+                            Row(
+                                modifier = Modifier
+                                    .width(248.dp)
+                                    .height(104.dp)
+                                    .graphicsLayer {
+                                        scaleX = scale
+                                        scaleY = scale
+                                    }
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(if (focused) palette.elevated else palette.panel)
+                                    .onFocusChanged { focused = it.isFocused }
+                                    .border(
+                                        width = if (focused) 2.dp else 1.dp,
+                                        color = if (focused) palette.accent else palette.text.copy(alpha = 0.08f),
+                                        shape = RoundedCornerShape(16.dp),
+                                    )
+                                    .clickable { onPlayChannel(ch) }
+                                    .focusable()
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Text(
+                                    text = "${idx + 1}",
+                                    color = if (focused) palette.accent else palette.text.copy(alpha = 0.28f),
+                                    fontSize = 44.sp,
+                                    fontWeight = FontWeight.Black,
+                                )
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(
+                                        text = ch.name,
+                                        color = palette.text,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 14.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = ch.epgNow?.title ?: ch.group.ifBlank { "Transmissão ao vivo" },
+                                        color = palette.muted,
+                                        fontSize = 11.sp,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -1724,12 +1918,18 @@ private fun TvAppLauncherTile(
     palette: KPlayerThemePalette,
     app: InstalledTvApp,
     isPinned: Boolean = false,
+    flixSettings: FlixLauncherSettingsState = FlixLauncherSettingsState(),
     onTogglePin: (() -> Unit)? = null,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var focused by remember { mutableStateOf(false) }
-    val scale by animateFloatAsState(if (focused) 1.04f else 1f, label = "appTileScale")
+    val targetScale = when {
+        !focused || flixSettings.focusMotion == "none" -> 1f
+        flixSettings.focusMotion == "spring" -> 1.07f
+        else -> 1.04f
+    }
+    val scale by animateFloatAsState(targetScale, label = "appTileScale")
     val badgeColor = remember(app.packageName) {
         val idx = (app.packageName.hashCode() and 0x7FFFFFFF) % APP_BADGE_COLORS.size
         APP_BADGE_COLORS[idx]
@@ -1739,21 +1939,55 @@ private fun TvAppLauncherTile(
             app.icon?.toBitmap(width = 96, height = 96)?.asImageBitmap()
         }.getOrNull()
     }
+    val iconShape = when (flixSettings.iconShape) {
+        "circle" -> CircleShape
+        "squircle" -> RoundedCornerShape(16.dp)
+        "banner" -> RoundedCornerShape(12.dp)
+        else -> RoundedCornerShape(10.dp)
+    }
+    val iconDim = when (flixSettings.iconSize) {
+        "small" -> 38.dp
+        "large" -> 52.dp
+        else -> 44.dp
+    }
+    val tileWidth = when {
+        flixSettings.iconShape == "banner" -> 184.dp
+        flixSettings.iconSize == "large" -> 168.dp
+        flixSettings.iconSize == "small" -> 142.dp
+        else -> 158.dp
+    }
+    val showLabel = when (flixSettings.appLabels) {
+        "never" -> false
+        "focus" -> focused
+        else -> true
+    }
+    val glowBorderColor = if (focused) {
+        if (flixSettings.colorGlow) badgeColor else palette.accent
+    } else {
+        palette.text.copy(alpha = 0.08f)
+    }
+    val bgColor = if (focused && flixSettings.colorGlow) {
+        badgeColor.copy(alpha = 0.22f)
+    } else if (focused) {
+        palette.elevated
+    } else {
+        palette.panel
+    }
 
     Column(
         modifier = modifier
-            .width(158.dp)
-            .height(118.dp)
+            .width(tileWidth)
+            .height(if (flixSettings.iconSize == "large") 126.dp else 118.dp)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
             }
             .clip(RoundedCornerShape(18.dp))
-            .background(if (focused) palette.elevated else palette.panel)
+            .background(bgColor)
             .onFocusChanged { focused = it.isFocused }
             .border(
-                width = if (focused) 2.dp else 1.dp,
-                color = if (focused) palette.accent else palette.text.copy(alpha = 0.08f),
+                width = if (focused) 2.5.dp else 1.dp,
+                color = glowBorderColor,
                 shape = RoundedCornerShape(18.dp),
             )
             .clickable(onClick = onClick)
@@ -1770,16 +2004,16 @@ private fun TvAppLauncherTile(
                 Image(
                     bitmap = realIconBitmap,
                     contentDescription = app.label,
-                    contentScale = ContentScale.Fit,
+                    contentScale = ContentScale.Crop,
                     modifier = Modifier
-                        .size(44.dp)
-                        .clip(RoundedCornerShape(12.dp)),
+                        .size(iconDim)
+                        .clip(iconShape),
                 )
             } else {
                 Box(
                     modifier = Modifier
-                        .size(44.dp)
-                        .clip(RoundedCornerShape(12.dp))
+                        .size(iconDim)
+                        .clip(iconShape)
                         .background(badgeColor),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -1816,21 +2050,23 @@ private fun TvAppLauncherTile(
                 )
             }
         }
-        Column {
-            Text(
-                text = app.label,
-                color = palette.text,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = if (app.isLeanback) "Android TV" else "App Android",
-                color = palette.muted,
-                fontSize = 11.sp,
-                maxLines = 1,
-            )
+        if (showLabel) {
+            Column {
+                Text(
+                    text = app.label,
+                    color = palette.text,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = if (app.isLeanback) "Android TV" else "App Android",
+                    color = palette.muted,
+                    fontSize = 11.sp,
+                    maxLines = 1,
+                )
+            }
         }
     }
 }

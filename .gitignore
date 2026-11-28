@@ -35,4 +35,5 @@ __pycache__/
 /ports/kplayer/news.cfg
 /ports/kplayer/.news-cache.tsv
 /ports/kplayer/.news-thumbs/
+/android/release-keystore.jks
 

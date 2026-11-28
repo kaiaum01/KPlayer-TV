@@ -12,8 +12,8 @@ android {
         applicationId = "io.kplayer.android"
         minSdk = 26
         targetSdk = 35
-        versionCode = 340
-        versionName = "3.4.0"
+        versionCode = 1
+        versionName = "0.0.1"
 
         val updateRepo = (project.findProperty("KPLAYER_UPDATE_REPO") as String? ?: "")
             .trim()
@@ -43,6 +43,7 @@ android {
         !keystorePassword.isNullOrBlank() &&
         !keyAliasName.isNullOrBlank() &&
         !keyPasswordValue.isNullOrBlank()
+    val stableDebugKeystoreFile = rootProject.file("debug.keystore")
 
     signingConfigs {
         if (hasReleaseKeystore) {
@@ -51,6 +52,15 @@ android {
                 storePassword = keystorePassword
                 keyAlias = keyAliasName
                 keyPassword = keyPasswordValue
+            }
+        }
+        if (stableDebugKeystoreFile.exists()) {
+            create("stableDebug") {
+                storeFile = stableDebugKeystoreFile
+                storeType = "PKCS12"
+                storePassword = "android"
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
             }
         }
     }
@@ -62,10 +72,10 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            signingConfig = if (hasReleaseKeystore) {
-                signingConfigs.getByName("release")
-            } else {
-                signingConfigs.getByName("debug")
+            signingConfig = when {
+                hasReleaseKeystore -> signingConfigs.getByName("release")
+                stableDebugKeystoreFile.exists() -> signingConfigs.getByName("stableDebug")
+                else -> signingConfigs.getByName("debug")
             }
         }
         debug {

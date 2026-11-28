@@ -1,73 +1,19 @@
 {
-  "latest": "3.4.0",
+  "latest": "0.0.1",
   "repository": "kaiaum01/KPlayer-TV",
   "releases": [
     {
-      "version": "3.4.0",
-      "releasedAt": "2026-11-28T16:12:58Z",
+      "version": "0.0.1",
+      "releasedAt": "2026-11-28T16:50:00Z",
       "platform": "Android TV Box",
-      "apkUrl": "https://github.com/kaiaum01/KPlayer-TV/releases/download/v3.4.0/KPlayer-TV-v3.4.0-AndroidTV.apk",
-      "sha256": "511caab639b9327ff3143cad1ce64936267334cc4bc702b842316c6ae998c14a",
-      "sizeBytes": 18000350,
-      "notes": [
-        "Interface Inspirada no Google TV (Tema Obsidiana): Nova paleta escura de cinema (`#0E1014`), anéis de foco branco puro (`#F1F3F4`) para navegação confortável pelo controle remoto D",
-        "Player de Vídeo e TV Ao Vivo Refeito do Zero: Novo OSD flutuante translúcido com botões circulares, botão principal Play/Pause em destaque branco puro, linha do tempo interativa co",
-        "Tela Inicial \"Para você\" Cinematográfica: Destaque em tela cheia sem bordas com transição suave para o fundo, botão principal em pílula branca, rodízio inteligente (Destaque, Clima",
-        "Faixa Inferior Estilo Canal de Notícias: Ticker contínuo na parte inferior da tela alternando com transições suaves entre previsão do tempo, manchetes em tempo real, placar do time"
-      ]
-    },
-    {
-      "version": "3.3.0",
-      "releasedAt": "2026-11-28T01:05:00Z",
-      "platform": "Android TV Box",
-      "apkUrl": "",
+      "apkUrl": "https://github.com/kaiaum01/KPlayer-TV/releases/download/v0.0.1/KPlayer-TV-v0.0.1-AndroidTV.apk",
       "sha256": "",
       "sizeBytes": 0,
       "notes": [
-        "Inicialização prioritária junto com o sistema Android TV (Direct Boot + LOCKED_BOOT_COMPLETED + BOOT_COMPLETED + QUICKBOOT) para abrir antes dos demais aplicativos ao ligar a TV Box.",
-        "Rodízio automático no destaque superior da tela inicial: Clima Agora + Previsão da Semana, Notícias em Destaque, Placar do Seu Time Favorito e TV ao Vivo.",
-        "Placar da Bola com estatísticas completas das partidas (posse, finalizações, escanteios, cartões), eventos/gols, escalações, atualização automática ao vivo e atalho Assistir Esportes Ao Vivo.",
-        "Correção completa da descoberta de canais IPTV e do workflow GitHub Actions de Auto-Update."
-      ]
-    },
-    {
-      "version": "3.2.0",
-      "releasedAt": "2026-11-28T00:20:00Z",
-      "platform": "Android TV Box",
-      "apkUrl": "",
-      "sha256": "",
-      "sizeBytes": 0,
-      "notes": [
-        "Suporte a Keystore fixa de Release no Gradle e GitHub Actions para Auto-Update contínuo por cima do APK instalado.",
-        "Ícones reais de apps Android instalados + favoritos fixáveis na tela inicial do Launcher.",
-        "Navegação D-Pad com escala animada no foco e atalhos físicos do controle remoto (MENU, SEARCH, CH+/CH-).",
-        "Player IPTV/Vídeo Pro: gaveta lateral de zapping, guia EPG ao vivo no OSD, proporção de tela e reconexão automática.",
-        "Trilho Continuar Assistindo & Recentes, Busca Global com pesquisa por voz, barra de status viva (Clima, Rede real e USB) e PIN parental de 4 dígitos."
-      ]
-    },
-    {
-      "version": "3.1.0",
-      "releasedAt": "2026-11-27T20:50:00Z",
-      "platform": "Android TV Box",
-      "apkUrl": "",
-      "sha256": "",
-      "sizeBytes": 0,
-      "notes": [
-        "Interface do Visualizador Web 10-Foot aplicada nativamente no APK Android TV (Hero Cinema 4K, barra superior limpa, Central Embutida D-Pad e grade de Apps do TV Box).",
-        "Detecção automática de Lançador Padrão (CATEGORY_HOME / RoleManager.ROLE_HOME) com ocultação da barra de status do sistema.",
-        "Auto-Update nativo OTA via GitHub Releases + updates/latest.json com barra de progresso, verificação SHA-256 e instalador FileProvider."
-      ]
-    },
-    {
-      "version": "3.0.0",
-      "releasedAt": "2026-11-27T00:00:00Z",
-      "platform": "Android TV Box",
-      "apkUrl": "",
-      "sha256": "",
-      "sizeBytes": 0,
-      "notes": [
-        "Lançamento da edição exclusiva KPlayer TV v3.0.0 para Android TV Box (Leanback + D-Pad).",
-        "Remoção completa de código R36S, PortMaster, jogos e EmulationStation."
+        "Reconstrução completa da v0.0.1 inspirada no Flix Launcher: 4 temas cinematográficos (Cinema, Glass, Midnight, Minimal), Relógio Duo/Fino/Negrito, Arco Solar e Clima com previsão.",
+        "Dock de Apps personalizável (Círculo, Squircle, Quadrado, Banner 16:9), Brilho Colorido Dinâmico no foco, tamanho e rótulos ajustáveis e Grade Completa de Apps na tela inicial.",
+        "Billboard rotativo com prévia de trailer, Top 10 Em Alta numerado, filtro de gêneros, Addons Stremio/M3U, Perfis (Quem está assistindo?), Ajustes Pesquisáveis e Backup/Restaurar JSON.",
+        "Modo Paisagem (Aerial Scenery) em tela cheia e assinatura fixa definitiva para Auto-Update sem conflito nas próximas versões."
       ]
     }
   ]

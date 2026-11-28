@@ -4120,7 +4120,7 @@ async function createServer() {
       );
       await writeIfMissing(
         'Documents/Guia-KPlayer-TV.txt',
-        'KPlayer TV v3.4.0 — Android TV Box\n- Navegação 100% pelo Controle Remoto (Setas, OK, Voltar)\n- Interface inspirada no Google TV e Player de Vídeo/TV Ao Vivo redesenhado\n- IPTV com EPG ao vivo, Filmes, Séries e Minhas Listas (.m3u/.m3u8)\n- Rádio Online, Músicas Hi-Fi com Letras .LRC, Vídeos Locais, Placar da Bola, Notícias e Clima\n- Explorador de Armazenamento Interno e Pen Drive USB\n'
+        'KPlayer TV v0.0.1 — Android TV Box (Flix Launcher Edition)\n- Navegação 100% pelo Controle Remoto (Setas, OK, Voltar)\n- 4 temas cinematográficos (Cinema, Glass, Midnight, Minimal), Relógio Duo, Arco Solar e Modo Paisagem\n- Dock de Apps com brilho dinâmico, Top 10 Em Alta, Filtro de Gêneros, Perfis e Backup/Restaurar JSON\n- IPTV com EPG ao vivo, Filmes, Séries, Addons Stremio/M3U e Minhas Listas\n- Rádio Online, Músicas Hi-Fi com Letras .LRC, Vídeos Locais, Placar da Bola, Notícias e Clima\n'
       );
 
       // Generate a real tiny playable WAV audio sample in /Music/KPlayer-TV-Chime.wav

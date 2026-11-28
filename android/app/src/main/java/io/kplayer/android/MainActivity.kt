@@ -54,6 +54,8 @@ import androidx.compose.ui.unit.sp
 import io.kplayer.android.data.AndroidTab
 import io.kplayer.android.data.AppUpdateInfo
 import io.kplayer.android.data.AudioTrack
+import io.kplayer.android.data.FlixLauncherPrefs
+import io.kplayer.android.data.FlixLauncherSettingsState
 import io.kplayer.android.data.FootballMatch
 import io.kplayer.android.data.InstalledAppsRepository
 import io.kplayer.android.data.InstalledTvApp
@@ -76,6 +78,7 @@ import io.kplayer.android.system.SystemHardwareStatus
 import io.kplayer.android.system.SystemStatusMonitor
 import io.kplayer.android.theme.KPLAYER_THEMES
 import io.kplayer.android.theme.KPlayerAndroidTheme
+import io.kplayer.android.ui.FlixAmbientSceneryOverlay
 import io.kplayer.android.ui.FootballPortraitScreen
 import io.kplayer.android.ui.FullNowPlayingSheet
 import io.kplayer.android.ui.IptvPortraitScreen
@@ -306,6 +309,9 @@ class MainActivity : ComponentActivity() {
             var showNowPlaying by remember { mutableStateOf(false) }
             var showSettings by remember { mutableStateOf(false) }
             var showGlobalSearch by remember { mutableStateOf(false) }
+            var showAmbientScenery by remember { mutableStateOf(false) }
+            var flixSettings by remember { mutableStateOf(FlixLauncherPrefs.load(this@MainActivity)) }
+            var backupStatusMessage by remember { mutableStateOf("") }
             var searchInitialQuery by remember { mutableStateOf("") }
             var noticeTarget by remember { mutableStateOf<AndroidTab?>(null) }
             var noticeAccepted by remember { mutableStateOf(prefs.getBoolean("transparency_accepted", false)) }
@@ -503,11 +509,16 @@ class MainActivity : ComponentActivity() {
                     updateDownloading = false
                     when (result) {
                         is ApkDownloadResult.Ready -> {
-                            val launched = AutoUpdater.launchApkInstaller(this@MainActivity, result.apkFile)
-                            updateStatusMessage = if (launched) {
-                                "Instalador do Android aberto. Confirme para concluir a atualização."
+                            val compatible = AutoUpdater.hasCompatibleSignature(this@MainActivity, result.apkFile)
+                            if (!compatible) {
+                                updateStatusMessage = "Conflito de assinatura com a versão antiga. Desinstale o KPlayer TV anterior uma única vez e instale o APK v${info.latestVersion}; a partir desta versão a assinatura é fixa e as próximas atualizações ocorrerão sem conflito."
                             } else {
-                                "Autorize 'Instalar apps desconhecidos' para o KPlayer TV e toque novamente."
+                                val launched = AutoUpdater.launchApkInstaller(this@MainActivity, result.apkFile)
+                                updateStatusMessage = if (launched) {
+                                    "Instalador do Android aberto. Confirme para concluir a atualização."
+                                } else {
+                                    "Autorize 'Instalar apps desconhecidos' para o KPlayer TV e toque novamente."
+                                }
                             }
                         }
 
@@ -529,6 +540,7 @@ class MainActivity : ComponentActivity() {
             // Hardware TV Remote key callbacks
             onHomeKeyPressed = {
                 engine.clearVideoOverlay()
+                showAmbientScenery = false
                 showSettings = false
                 showNowPlaying = false
                 showGlobalSearch = false
@@ -536,14 +548,17 @@ class MainActivity : ComponentActivity() {
                 currentTab = AndroidTab.HOME
             }
             onMenuKeyPressed = {
+                showAmbientScenery = false
                 showGlobalSearch = false
                 showSettings = !showSettings
             }
             onSearchKeyPressed = {
+                showAmbientScenery = false
                 showSettings = false
                 showGlobalSearch = true
             }
             onVoiceSearchQueryReceived = { spoken ->
+                showAmbientScenery = false
                 searchInitialQuery = spoken
                 showGlobalSearch = true
             }
@@ -551,12 +566,14 @@ class MainActivity : ComponentActivity() {
             // Lock Back button to Launcher Home when acting as Default Launcher
             BackHandler(
                 enabled = launcherStatus.isLauncherModeActive ||
+                    showAmbientScenery ||
                     showGlobalSearch ||
                     showSettings ||
                     showNowPlaying ||
                     selectedFootballMatch != null,
             ) {
                 when {
+                    showAmbientScenery -> showAmbientScenery = false
                     playback.activeVideo != null || playback.activeIptv != null -> engine.clearVideoOverlay()
                     showGlobalSearch -> showGlobalSearch = false
                     showSettings -> showSettings = false
@@ -745,7 +762,11 @@ class MainActivity : ComponentActivity() {
                     }
 
                     // Ambient 4K Wallpaper Backdrop behind the TV OS Launcher Shell
-                    TvAmbientWallpaperBackdrop(palette = palette, wallpaper = wallpaper)
+                    TvAmbientWallpaperBackdrop(
+                        palette = palette,
+                        wallpaper = wallpaper,
+                        bgDimming = flixSettings.bgDimming,
+                    )
 
                     when {
                         playback.activeVideo != null -> {
@@ -852,6 +873,26 @@ class MainActivity : ComponentActivity() {
                                 },
                                 onCheckUpdates = { checkUpdatesNow() },
                                 onDownloadAndInstallUpdate = { startApkDownloadAndInstall() },
+                                flixSettings = flixSettings,
+                                backupStatus = backupStatusMessage,
+                                onUpdateFlixSettings = { updated ->
+                                    flixSettings = updated
+                                    FlixLauncherPrefs.save(this@MainActivity, updated)
+                                },
+                                onExportBackup = {
+                                    backupStatusMessage = FlixLauncherPrefs.exportBackup(this@MainActivity, flixSettings)
+                                },
+                                onRestoreBackup = {
+                                    val (restored, msg) = FlixLauncherPrefs.restoreLatestBackup(this@MainActivity)
+                                    if (restored != null) {
+                                        flixSettings = restored
+                                    }
+                                    backupStatusMessage = msg
+                                },
+                                onOpenScenery = {
+                                    showSettings = false
+                                    showAmbientScenery = true
+                                },
                                 onClose = { showSettings = false },
                             )
                         }
@@ -971,6 +1012,8 @@ class MainActivity : ComponentActivity() {
                                                 wallpaperIndex = (wallpaperIndex + 1) % TV_WALLPAPERS.size
                                                 prefs.edit().putInt("wallpaper_index", wallpaperIndex).apply()
                                             },
+                                            flixSettings = flixSettings,
+                                            onOpenScenery = { showAmbientScenery = true },
                                         )
 
                                         AndroidTab.MUSIC -> MusicLibraryPortraitScreen(
@@ -1154,6 +1197,20 @@ class MainActivity : ComponentActivity() {
                                 InstalledAppsRepository.launchPackage(this@MainActivity, pkg)
                             },
                             onClose = { showGlobalSearch = false },
+                        )
+                    }
+
+                    // Flix Launcher Full-Screen Ambient Scenery Overlay
+                    if (showAmbientScenery) {
+                        FlixAmbientSceneryOverlay(
+                            settings = flixSettings,
+                            wallpaper = wallpaper,
+                            weather = weatherSummary,
+                            onCycleWallpaper = {
+                                wallpaperIndex = (wallpaperIndex + 1) % TV_WALLPAPERS.size
+                                prefs.edit().putInt("wallpaper_index", wallpaperIndex).apply()
+                            },
+                            onDismiss = { showAmbientScenery = false },
                         )
                     }
                 }

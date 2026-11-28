@@ -1,14 +1,14 @@
 {
-  "version": "3.4.0",
-  "releasedAt": "2026-11-28T16:12:58Z",
+  "version": "0.0.1",
+  "releasedAt": "2026-11-28T16:50:00Z",
   "repository": "kaiaum01/KPlayer-TV",
   "branch": "main",
-  "releasePageUrl": "https://github.com/kaiaum01/KPlayer-TV/releases/tag/v3.4.0",
+  "releasePageUrl": "https://github.com/kaiaum01/KPlayer-TV/releases/tag/v0.0.1",
   "notes": [
-    "Interface Inspirada no Google TV (Tema Obsidiana): Nova paleta escura de cinema (`#0E1014`), anéis de foco branco puro (`#F1F3F4`) para navegação confortável pelo controle remoto D",
-    "Player de Vídeo e TV Ao Vivo Refeito do Zero: Novo OSD flutuante translúcido com botões circulares, botão principal Play/Pause em destaque branco puro, linha do tempo interativa co",
-    "Tela Inicial \"Para você\" Cinematográfica: Destaque em tela cheia sem bordas com transição suave para o fundo, botão principal em pílula branca, rodízio inteligente (Destaque, Clima",
-    "Faixa Inferior Estilo Canal de Notícias: Ticker contínuo na parte inferior da tela alternando com transições suaves entre previsão do tempo, manchetes em tempo real, placar do time"
+    "Reconstrução completa da v0.0.1 inspirada no Flix Launcher: 4 temas cinematográficos (Cinema, Glass, Midnight, Minimal), Relógio Duo/Fino/Negrito, Arco Solar e Clima com previsão.",
+    "Dock de Apps personalizável (Círculo, Squircle, Quadrado, Banner 16:9), Brilho Colorido Dinâmico no foco, tamanho e rótulos ajustáveis e Grade Completa de Apps na tela inicial.",
+    "Billboard rotativo com prévia de trailer, Top 10 Em Alta numerado, filtro de gêneros, Addons Stremio/M3U, Perfis (Quem está assistindo?), Ajustes Pesquisáveis e Backup/Restaurar JSON.",
+    "Modo Paisagem (Aerial Scenery) em tela cheia e assinatura fixa definitiva para Auto-Update sem conflito nas próximas versões."
   ],
   "preserveUserPaths": [
     "iptv_usuario/",
@@ -16,15 +16,16 @@
     "Movies/",
     "Music/",
     "settings.cfg",
-    "favorites.txt"
+    "favorites.txt",
+    "backups/"
   ],
   "android": {
-    "filename": "KPlayer-TV-v3.4.0-AndroidTV.apk",
-    "path": "releases/KPlayer-TV-v3.4.0-AndroidTV.apk",
-    "url": "https://github.com/kaiaum01/KPlayer-TV/releases/download/v3.4.0/KPlayer-TV-v3.4.0-AndroidTV.apk",
-    "releaseUrl": "https://github.com/kaiaum01/KPlayer-TV/releases/download/v3.4.0/KPlayer-TV-v3.4.0-AndroidTV.apk",
-    "sha256Url": "https://github.com/kaiaum01/KPlayer-TV/releases/download/v3.4.0/KPlayer-TV-v3.4.0-AndroidTV.apk.sha256",
-    "sha256": "511caab639b9327ff3143cad1ce64936267334cc4bc702b842316c6ae998c14a",
-    "sizeBytes": 18000350
+    "filename": "KPlayer-TV-v0.0.1-AndroidTV.apk",
+    "path": "releases/KPlayer-TV-v0.0.1-AndroidTV.apk",
+    "url": "https://github.com/kaiaum01/KPlayer-TV/releases/download/v0.0.1/KPlayer-TV-v0.0.1-AndroidTV.apk",
+    "releaseUrl": "https://github.com/kaiaum01/KPlayer-TV/releases/download/v0.0.1/KPlayer-TV-v0.0.1-AndroidTV.apk",
+    "sha256Url": "https://github.com/kaiaum01/KPlayer-TV/releases/download/v0.0.1/KPlayer-TV-v0.0.1-AndroidTV.apk.sha256",
+    "sha256": "",
+    "sizeBytes": 0
   }
 }

@@ -101,6 +101,7 @@ import io.kplayer.android.data.AndroidTab
 import io.kplayer.android.data.AppUpdateInfo
 import io.kplayer.android.data.AudioTrack
 import io.kplayer.android.data.EqPreset
+import io.kplayer.android.data.FlixLauncherSettingsState
 import io.kplayer.android.data.FootballMatch
 import io.kplayer.android.data.InstalledTvApp
 import io.kplayer.android.data.IptvCategory
@@ -328,9 +329,9 @@ fun HomePortraitScreen(
                     )
                     Text(
                         text = if (launcherStatus.isLauncherModeActive) {
-                            "$deviceProfile · Barra de status oculta · v3.4.0"
+                            "$deviceProfile · Barra de status oculta · v0.0.1"
                         } else {
-                            "Android $deviceProfile · v3.4.0"
+                            "Android $deviceProfile · v0.0.1"
                         },
                         color = palette.muted,
                         fontSize = 12.sp,
@@ -2558,6 +2559,12 @@ fun SettingsAndTermsSheet(
     onSaveUpdateRepo: (String) -> Unit = {},
     onCheckUpdates: () -> Unit = {},
     onDownloadAndInstallUpdate: () -> Unit = {},
+    flixSettings: FlixLauncherSettingsState = FlixLauncherSettingsState(),
+    backupStatus: String = "",
+    onUpdateFlixSettings: (FlixLauncherSettingsState) -> Unit = {},
+    onExportBackup: () -> Unit = {},
+    onRestoreBackup: () -> Unit = {},
+    onOpenScenery: () -> Unit = {},
     onClose: () -> Unit,
 ) {
     var repoInput by remember(updateRepo) { mutableStateOf(updateRepo) }
@@ -2583,8 +2590,21 @@ fun SettingsAndTermsSheet(
                     IconButton(onClick = onClose) {
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Voltar", tint = palette.text)
                     }
-                    Text("Ajustes · Launcher Padrão & Auto-Update", color = palette.text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    Text("Ajustes · Flix Launcher v0.0.1 & Auto-Update", color = palette.text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 }
+            }
+
+            // 0. Flix Launcher Searchable Customization & Backup Card
+            item {
+                FlixSettingsCardSection(
+                    palette = palette,
+                    settings = flixSettings,
+                    backupStatus = backupStatus,
+                    onUpdateSettings = onUpdateFlixSettings,
+                    onExportBackup = onExportBackup,
+                    onRestoreBackup = onRestoreBackup,
+                    onOpenScenery = onOpenScenery,
+                )
             }
 
             // 1. Default TV Launcher (Home Intent) Card
@@ -2724,7 +2744,7 @@ fun SettingsAndTermsSheet(
                             Column {
                                 Text("Auto-Update (GitHub Releases & Updater)", color = palette.text, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                                 Text(
-                                    text = "Instalada: v${updateInfo?.currentVersion ?: "3.4.0"} · Mais recente: v${updateInfo?.latestVersion ?: "3.4.0"}",
+                                    text = "Instalada: v${updateInfo?.currentVersion ?: "0.0.1"} · Mais recente: v${updateInfo?.latestVersion ?: "0.0.1"}",
                                     color = palette.muted,
                                     fontSize = 12.sp,
                                 )
@@ -3024,7 +3044,7 @@ fun AdaptiveNavRail(
                 Spacer(Modifier.width(10.dp))
                 Column {
                     Text("KPlayer TV", color = palette.text, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
-                    Text("v3.4.0", color = palette.accent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                    Text("v0.0.1", color = palette.accent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         }

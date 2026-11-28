@@ -1,18 +1,23 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Check,
   Clock,
   Download,
   EyeOff,
   FileText,
+  Film,
   Globe,
+  HardDrive,
   Home,
+  Image as ImageIcon,
   Lock,
   Maximize2,
   Monitor,
   Palette,
   RefreshCw,
+  Search,
   ShieldAlert,
+  Sparkles,
   Unlock,
   Volume2,
   VolumeX,
@@ -20,6 +25,14 @@ import {
 import { KP_THEMES, type KpTheme } from '../themes';
 import type { AppUpdateStatus, EqPresetName, LanguageCode } from '../types';
 import { LANGUAGE_NAMES, TERMS_PAGES } from '../i18n';
+import type { FlixLauncherConfig, FlixLookTheme } from '../flixSettings';
+import {
+  FlixBackupSettingsPanel,
+  FlixCatalogSettingsPanel,
+  FlixClockWeatherSettingsPanel,
+  FlixHomeSettingsPanel,
+  FlixWallpaperSettingsPanel,
+} from './FlixSettingsPanels';
 import {
   SCREENSAVER_TIMEOUT_OPTIONS,
   SCREENSAVER_VIZ_LABELS,
@@ -40,11 +53,24 @@ const EQ_PRESETS: EqPresetName[] = [
 
 const SLEEP_OPTIONS = [0, 15, 30, 60, 90] as const;
 
-type SettingsTab = 'appearance' | 'launcher' | 'audio' | 'screensaver' | 'parental' | 'updates' | 'terms';
+type SettingsTab =
+  | 'flix-home'
+  | 'flix-catalog'
+  | 'flix-clock'
+  | 'flix-wallpaper'
+  | 'flix-backup'
+  | 'appearance'
+  | 'launcher'
+  | 'audio'
+  | 'screensaver'
+  | 'parental'
+  | 'updates'
+  | 'terms';
 
 export const TvSettingsView: React.FC<{
   theme: KpTheme;
   themeIdx: number;
+  flixConfig: FlixLauncherConfig;
   lang: LanguageCode;
   uiSfxEnabled: boolean;
   eqPreset: EqPresetName;
@@ -57,6 +83,11 @@ export const TvSettingsView: React.FC<{
   launcherModeActive: boolean;
   homeIntentDetected: boolean;
   isFullscreen: boolean;
+  onUpdateFlixConfig: (patch: Partial<FlixLauncherConfig>) => void;
+  onSelectLookTheme: (look: FlixLookTheme) => void;
+  onExportBackup: () => void;
+  onImportBackup: (rawJson: string) => void;
+  onResetFlixDefaults: () => void;
   onSelectTheme: (idx: number) => void;
   onSelectLang: (lang: LanguageCode) => void;
   onToggleUiSfx: () => void;
@@ -76,6 +107,7 @@ export const TvSettingsView: React.FC<{
 }> = ({
   theme,
   themeIdx,
+  flixConfig,
   lang,
   uiSfxEnabled,
   eqPreset,
@@ -88,6 +120,11 @@ export const TvSettingsView: React.FC<{
   launcherModeActive,
   homeIntentDetected,
   isFullscreen,
+  onUpdateFlixConfig,
+  onSelectLookTheme,
+  onExportBackup,
+  onImportBackup,
+  onResetFlixDefaults,
   onSelectTheme,
   onSelectLang,
   onToggleUiSfx,
@@ -105,7 +142,8 @@ export const TvSettingsView: React.FC<{
   onOpenDefaultSetup,
   notify,
 }) => {
-  const [tab, setTab] = useState<SettingsTab>('appearance');
+  const [tab, setTab] = useState<SettingsTab>('flix-home');
+  const [settingsSearch, setSettingsSearch] = useState('');
   const [confirmAdultModal, setConfirmAdultModal] = useState(false);
   const [newPin, setNewPin] = useState('');
 
@@ -186,41 +224,142 @@ export const TvSettingsView: React.FC<{
     }
   };
 
-  const tabs: Array<{ key: SettingsTab; label: string; icon: React.ReactNode }> = [
-    { key: 'appearance', label: 'Aparência e Idioma', icon: <Palette className="w-4 h-4" /> },
-    { key: 'launcher', label: 'Lançador Padrão', icon: <Home className="w-4 h-4" /> },
-    { key: 'audio', label: 'Áudio e Timer', icon: <Volume2 className="w-4 h-4" /> },
-    { key: 'screensaver', label: 'Modo Ambiente TV', icon: <Monitor className="w-4 h-4" /> },
-    { key: 'parental', label: 'Controle Parental', icon: <Lock className="w-4 h-4" /> },
-    { key: 'updates', label: 'Atualizações APK', icon: <Download className="w-4 h-4" /> },
-    { key: 'terms', label: 'Termos e Privacidade', icon: <FileText className="w-4 h-4" /> },
+  const tabs: Array<{ key: SettingsTab; label: string; keywords: string; icon: React.ReactNode }> = [
+    {
+      key: 'flix-home',
+      label: 'Tela Inicial & Ícones',
+      keywords: 'tema cinema glass midnight minimal icone circulo squircle banner brilho glow foco animacao apps',
+      icon: <Sparkles className="w-4 h-4" />,
+    },
+    {
+      key: 'flix-catalog',
+      label: 'Filmes, Séries & Addons',
+      keywords: 'filmes series billboard carrossel continuar top 10 genero trailer som backdrop poster nota ocultos addon stremio m3u',
+      icon: <Film className="w-4 h-4" />,
+    },
+    {
+      key: 'flix-clock',
+      label: 'Relógio & Clima',
+      keywords: 'relogio duo fino negrito 12h 24h saudacao data arco solar sol nascer por clima previsao 3 dias celsius fahrenheit',
+      icon: <Clock className="w-4 h-4" />,
+    },
+    {
+      key: 'flix-wallpaper',
+      label: 'Papel de Parede & Paisagem',
+      keywords: 'papel parede paisagem aerea oceano cidade espaco lareira shuffle escurecimento idle ocioso ambiente',
+      icon: <ImageIcon className="w-4 h-4" />,
+    },
+    {
+      key: 'flix-backup',
+      label: 'Backup & Restaurar',
+      keywords: 'backup exportar importar restaurar json configuracoes padrao fabrica',
+      icon: <HardDrive className="w-4 h-4" />,
+    },
+    {
+      key: 'launcher',
+      label: 'Lançador Padrão',
+      keywords: 'home botao boot iniciar sistema padrao tela cheia',
+      icon: <Home className="w-4 h-4" />,
+    },
+    {
+      key: 'appearance',
+      label: 'Paletas & Idioma',
+      keywords: 'paleta cores idioma portugues ingles espanhol',
+      icon: <Palette className="w-4 h-4" />,
+    },
+    {
+      key: 'audio',
+      label: 'Áudio e Timer',
+      keywords: 'equalizador eq som navegacao sleep timer dormir',
+      icon: <Volume2 className="w-4 h-4" />,
+    },
+    {
+      key: 'screensaver',
+      label: 'Visualizador Áudio',
+      keywords: 'visualizador musica screensaver',
+      icon: <Monitor className="w-4 h-4" />,
+    },
+    {
+      key: 'parental',
+      label: 'Controle Parental',
+      keywords: 'pin senha bloqueio adulto lista privada',
+      icon: <Lock className="w-4 h-4" />,
+    },
+    {
+      key: 'updates',
+      label: 'Atualizações APK',
+      keywords: 'auto update versao github apk baixar instalar',
+      icon: <Download className="w-4 h-4" />,
+    },
+    {
+      key: 'terms',
+      label: 'Sobre & Termos',
+      keywords: 'sobre termos licenca privacidade transparencia',
+      icon: <FileText className="w-4 h-4" />,
+    },
   ];
+
+  const filteredTabs = useMemo(() => {
+    const q = settingsSearch.trim().toLowerCase();
+    if (!q) return tabs;
+    return tabs.filter(
+      (item) => item.label.toLowerCase().includes(q) || item.keywords.toLowerCase().includes(q)
+    );
+  }, [settingsSearch]);
+
+  useEffect(() => {
+    if (filteredTabs.length > 0 && !filteredTabs.some((t) => t.key === tab)) {
+      setTab(filteredTabs[0].key);
+    }
+  }, [filteredTabs, tab]);
 
   return (
     <div className="h-full flex flex-col lg:grid lg:grid-cols-12 gap-5 min-h-0">
-      {/* Left Settings Categories */}
+      {/* Left Searchable Settings Categories (Flix Searchable Settings) */}
       <div
-        className="lg:col-span-3 rounded-2xl p-3 flex lg:flex-col gap-2 overflow-x-auto lg:overflow-y-auto shrink-0"
+        className="lg:col-span-3 rounded-2xl p-3 flex flex-col gap-2.5 overflow-hidden shrink-0"
         style={tvPanelStyle(theme)}
       >
-        {tabs.map((item) => {
-          const active = tab === item.key;
-          return (
-            <button
-              key={item.key}
-              type="button"
-              onClick={() => setTab(item.key)}
-              className="flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold text-left transition-all whitespace-nowrap shrink-0"
-              style={{
-                backgroundColor: active ? theme.accent : 'transparent',
-                color: active ? (theme.isLight ? '#ffffff' : '#080a0c') : theme.text,
-              }}
-            >
-              {item.icon}
-              <span>{item.label}</span>
-            </button>
-          );
-        })}
+        <div className="relative shrink-0">
+          <Search
+            className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+            style={{ color: theme.muted }}
+          />
+          <input
+            type="text"
+            value={settingsSearch}
+            onChange={(e) => setSettingsSearch(e.target.value)}
+            placeholder="Buscar ajuste (ex: relógio, glow, backup)"
+            className="w-full pl-9 pr-3 py-2 rounded-xl text-xs bg-white/8 border border-white/12 focus:outline-none focus:border-white/40"
+            style={{ color: theme.text }}
+          />
+        </div>
+
+        <div className="flex lg:flex-col gap-1.5 overflow-x-auto lg:overflow-y-auto no-scrollbar">
+          {filteredTabs.map((item) => {
+            const active = tab === item.key;
+            return (
+              <button
+                key={item.key}
+                type="button"
+                onClick={() => setTab(item.key)}
+                className="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold text-left transition-all whitespace-nowrap shrink-0"
+                style={{
+                  backgroundColor: active ? theme.accent : 'transparent',
+                  color: active ? (theme.isLight ? '#ffffff' : '#080a0c') : theme.text,
+                }}
+              >
+                {item.icon}
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
+          {filteredTabs.length === 0 && (
+            <div className="text-xs px-3 py-2" style={{ color: theme.muted }}>
+              Nenhum ajuste encontrado para &ldquo;{settingsSearch}&rdquo;.
+            </div>
+          )}
+        </div>
       </div>
 
       {/* Right Settings Content */}
@@ -228,10 +367,55 @@ export const TvSettingsView: React.FC<{
         className="lg:col-span-9 rounded-2xl p-6 overflow-y-auto min-h-0 flex-1"
         style={tvPanelStyle(theme)}
       >
+        {tab === 'flix-home' && (
+          <FlixHomeSettingsPanel
+            theme={theme}
+            config={flixConfig}
+            onUpdate={onUpdateFlixConfig}
+            onSelectLookTheme={onSelectLookTheme}
+          />
+        )}
+
+        {tab === 'flix-catalog' && (
+          <FlixCatalogSettingsPanel
+            theme={theme}
+            config={flixConfig}
+            onUpdate={onUpdateFlixConfig}
+            notify={notify}
+          />
+        )}
+
+        {tab === 'flix-clock' && (
+          <FlixClockWeatherSettingsPanel
+            theme={theme}
+            config={flixConfig}
+            onUpdate={onUpdateFlixConfig}
+          />
+        )}
+
+        {tab === 'flix-wallpaper' && (
+          <FlixWallpaperSettingsPanel
+            theme={theme}
+            config={flixConfig}
+            onUpdate={onUpdateFlixConfig}
+            onTestScenery={onTestScreensaver}
+          />
+        )}
+
+        {tab === 'flix-backup' && (
+          <FlixBackupSettingsPanel
+            theme={theme}
+            config={flixConfig}
+            onExportBackup={onExportBackup}
+            onImportBackup={onImportBackup}
+            onResetDefaults={onResetFlixDefaults}
+          />
+        )}
+
         {tab === 'appearance' && (
           <div className="space-y-7">
             <div>
-              <h3 className="text-lg font-bold mb-1">Temas para TV (14 paletas)</h3>
+              <h3 className="text-lg font-bold mb-1">Paletas de Cores para TV</h3>
               <p className="text-sm mb-4" style={{ color: theme.muted }}>
                 Escolha a paleta de cores ideal para sua sala e tela da televisão.
               </p>
@@ -666,7 +850,7 @@ export const TvSettingsView: React.FC<{
               <div>
                 <h3 className="text-lg font-bold">Auto-Update do KPlayer TV (Android TV Box)</h3>
                 <p className="text-sm mt-1" style={{ color: theme.muted }}>
-                  Versão instalada: <strong className="tabular-nums">v{updateStatus?.currentVersion || '3.4.0'}</strong>
+                  Versão instalada: <strong className="tabular-nums">v{updateStatus?.currentVersion || '0.0.1'}</strong>
                   {' · '}Canal oficial GitHub Releases & Updater (<span className="font-mono">updates/latest.json</span>)
                 </p>
               </div>

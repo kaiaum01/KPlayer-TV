@@ -1,20 +1,14 @@
-# KPlayer TV v3.4.0 — Novo Design Inspirado no Google TV e Faixa de Notícias Ao Vivo
+# KPlayer TV v0.0.1 — Reconstrução Completa Inspirada no Flix Launcher
 
-Atualização principal do **KPlayer TV Launcher** para **Android TV Box**, **Google TV** e **Smart TVs Android**, com reformulação visual completa inspirada na interface do **Google TV**, novo player cinematográfico de vídeo e TV ao vivo, além da faixa inferior estilo canal de notícias.
+**Versão:** `v0.0.1` (`versionCode = 1`)  
+**Plataforma:** Android TV Box & Web TV Launcher (10-Foot / D-Pad / 4K)
 
----
+## Novidades da v0.0.1
 
-## Novidades da v3.4.0
-
-- **Interface Inspirada no Google TV (Tema Obsidiana):** Nova paleta escura de cinema (`#0E1014`), anéis de foco branco puro (`#F1F3F4`) para navegação confortável pelo controle remoto D-Pad e barra superior flutuante simplificada com as abas **Para você**, **Ao vivo**, **Biblioteca**, **Esportes** e **Apps**.
-- **Player de Vídeo e TV Ao Vivo Refeito do Zero:** Novo OSD flutuante translúcido com botões circulares, botão principal Play/Pause em destaque branco puro, linha do tempo interativa com pré-visualização de tempo, barra de progresso EPG ao vivo, controles rápidos de zapping (`CH-`/`CH+`), proporção de tela, reconexão automática e guia de canais flutuante arredondado — aplicado tanto na interface Web quanto no APK Android TV nativo.
-- **Tela Inicial "Para você" Cinematográfica:** Destaque em tela cheia sem bordas com transição suave para o fundo, botão principal em pílula branca, rodízio inteligente (Destaque, Clima + Semana, Notícias e Meu Time), prateleira circular **Seus apps**, cartões 16:9 **Continuar assistindo** e **Ao vivo agora na TV** com barra EPG.
-- **Faixa Inferior Estilo Canal de Notícias:** Ticker contínuo na parte inferior da tela alternando com transições suaves entre previsão do tempo, manchetes em tempo real, placar do time favorito e transmissões ao vivo.
-
----
-
-## Como Instalar ou Atualizar no Android TV Box
-
-1. **Via Auto-Update:** Abra **Ajustes → Auto-Update → Verificar → Baixar e Instalar** diretamente no KPlayer TV.
-2. **Instalação Manual:** Baixe `KPlayer-TV-v3.4.0-AndroidTV.apk` nos anexos desta release e instale no TV Box.
-3. **Abrir Primeiro ao Ligar a TV:** Defina o KPlayer TV como **Lançador Padrão** (botão **HOME**) e, no Android 10+, autorize **Sobrepor Apps** em **Ajustes → Lançador Padrão** para garantir abertura instantânea no boot.
+- **4 Temas Cinematográficos (Flix Looks):** `Cinema` (`#E50914`), `Glass` (translúcido fosco), `Midnight` (violeta profundo) e `Minimal` (alto contraste minimalista), além de paletas extras.
+- **Relógio Duo + Arco Solar + Clima 3 Dias:** Relógio estilo `Duo` / `Fino` / `Negrito` (`12h`/`24h`), saudação automática, data localizada, arco de nascer/pôr do sol (`SunArc`) e previsão do tempo em `°C` ou `°F`.
+- **Dock de Apps Personalizável com Brilho Dinâmico:** Escolha o formato do ícone (`Círculo`, `Squircle`, `Quadrado`, `Banner 16:9`), tamanho (`P`, `M`, `G`), nomes (`Sempre`, `No foco`, `Oculto`), **Brilho Colorido Dinâmico** no foco, animação (`Mola`, `Suave`, `Sem`), atalho `Todos os Apps` e opção de **Grade Completa de Apps** integrada na tela inicial.
+- **Catálogo, Billboard, Top 10 & Addons:** Destaque rotativo (Billboard) com prévia de trailer configurável, **Continuar Assistindo** com barra de progresso, **Top 10 Em Alta** com numeração gigante, filtro de gêneros, prévia de plano de fundo ao focar, ocultar títulos e suporte a **Addons/Listas Personalizadas (Stremio / M3U)**.
+- **Modo Paisagem (Aerial Scenery) & Inatividade:** Cenários aéreos curados (`Oceano`, `Cidades`, `Espaço`, `Lareira`, `Natureza`, `Cinema`, `Escuro Puro`), modo aleatório, escurecimento de fundo (`Baixo`, `Médio`, `Alto`), nome da cena e tempo de espera configurável.
+- **Perfis ("Quem está assistindo?"), Ajustes Pesquisáveis & Backup JSON:** Alternância rápida de perfis, busca instantânea nas configurações e exportação/restauração de backup em JSON.
+- **Assinatura Fixa & Auto-Update Sem Conflito:** Chave de assinatura permanente embutida para que todas as próximas atualizações (`v0.0.2+`) instalem por cima sem conflito de pacote, mantendo Direct Boot, Lançador Padrão, IPTV com EPG, Placar da Bola com estatísticas, Rádio Online e Músicas Hi-Fi.
