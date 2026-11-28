@@ -1,0 +1,14 @@
+{
+  "latest": "3.0.0",
+  "releases": [
+    {
+      "version": "3.0.0",
+      "releasedAt": "2026-11-27T00:00:00Z",
+      "platform": "Android TV Box",
+      "notes": [
+        "Lançamento da edição exclusiva KPlayer TV v3.0.0 para Android TV Box (Leanback + D-Pad).",
+        "Remoção completa de código R36S, PortMaster, jogos e EmulationStation."
+      ]
+    }
+  ]
+}

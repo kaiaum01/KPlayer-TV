@@ -1,0 +1,60 @@
+name: Compilar KPlayer TV — Android TV Box (APK)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'android/**'
+      - '.github/workflows/android-build.yml'
+  pull_request:
+    paths:
+      - 'android/**'
+      - '.github/workflows/android-build.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build-android-tv:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configurar Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Configurar Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+
+      - name: Compilar APK KPlayer TV (Android TV Box)
+        working-directory: android
+        run: |
+          gradle assembleRelease --no-daemon --stacktrace
+
+      - name: Empacotar APK Android TV Box e gerar SHA-256
+        run: |
+          mkdir -p releases
+          VERSION="$(grep -oE 'versionName\s*=\s*"[0-9]+\.[0-9]+\.[0-9]+"' android/app/build.gradle.kts | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -n 1)"
+          VERSION="${VERSION:-3.0.0}"
+          APK_SRC="android/app/build/outputs/apk/release/app-release.apk"
+          APK_DST="releases/KPlayer-TV-v${VERSION}-AndroidTV.apk"
+          cp "$APK_SRC" "$APK_DST"
+          (cd releases && sha256sum "KPlayer-TV-v${VERSION}-AndroidTV.apk" > "KPlayer-TV-v${VERSION}-AndroidTV.apk.sha256")
+          ls -lh "$APK_DST" "${APK_DST}.sha256"
+
+      - name: Disponibilizar APK Android TV Box
+        uses: actions/upload-artifact@v4
+        with:
+          name: KPlayer-TV-AndroidTV-${{ github.run_number }}
+          path: |
+            releases/KPlayer-TV-v*-AndroidTV.apk
+            releases/KPlayer-TV-v*-AndroidTV.apk.sha256
+          if-no-files-found: error
+          retention-days: 30

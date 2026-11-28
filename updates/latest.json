@@ -1,0 +1,26 @@
+{
+  "version": "3.0.0",
+  "releasedAt": "2026-11-27T00:00:00Z",
+  "branch": "main",
+  "notes": [
+    "Edição exclusiva Android TV Box (interface 10-foot 16:9 com foco D-Pad para controle remoto).",
+    "IPTV ao vivo com EPG, Filmes, Séries e Minhas Listas (.m3u / .m3u8) em tela cheia.",
+    "Rádio Online, Músicas Hi-Fi com 10 visualizadores e letras .LRC, Vídeos locais, Placar da Bola, Notícias, Clima e Explorador de Armazenamento & USB.",
+    "Arquivos de console portátil, jogos e EmulationStation totalmente removidos."
+  ],
+  "preserveUserPaths": [
+    "iptv_usuario/",
+    "radios_usuario/",
+    "Movies/",
+    "Music/",
+    "settings.cfg",
+    "favorites.txt"
+  ],
+  "android": {
+    "filename": "KPlayer-TV-v3.0.0-AndroidTV.apk",
+    "path": "releases/KPlayer-TV-v3.0.0-AndroidTV.apk",
+    "url": "",
+    "sha256": "",
+    "sizeBytes": 0
+  }
+}
