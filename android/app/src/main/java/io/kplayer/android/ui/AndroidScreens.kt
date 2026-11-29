@@ -2548,6 +2548,8 @@ fun SettingsAndTermsSheet(
     updateDownloading: Boolean = false,
     updateDownloadProgress: Float = 0f,
     updateStatusMessage: String = "",
+    autoUpdateEnabled: Boolean = true,
+    onToggleAutoUpdate: (Boolean) -> Unit = {},
     onSelectTheme: (Int) -> Unit,
     onSelectWallpaper: (Int) -> Unit = {},
     onRequestDefaultLauncher: () -> Unit = {},
@@ -2744,7 +2746,7 @@ fun SettingsAndTermsSheet(
                             Column {
                                 Text("Auto-Update (GitHub Releases & Updater)", color = palette.text, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                                 Text(
-                                    text = "Instalada: v${updateInfo?.currentVersion ?: "0.0.1"} · Mais recente: v${updateInfo?.latestVersion ?: "0.0.1"}",
+                                    text = "Instalada: v${updateInfo?.currentVersion ?: "0.0.2"} · Mais recente: v${updateInfo?.latestVersion ?: "0.0.2"}",
                                     color = palette.muted,
                                     fontSize = 12.sp,
                                 )
@@ -2756,6 +2758,46 @@ fun SettingsAndTermsSheet(
                             shape = RoundedCornerShape(10.dp),
                         ) {
                             Text(if (updateChecking) "Verificando..." else "Verificar", color = palette.text, fontSize = 12.sp)
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(palette.elevated)
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Atualização automática a cada nova versão",
+                                color = palette.text,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 13.sp,
+                            )
+                            Text(
+                                text = "Verifica na abertura e a cada 30 min, baixa o APK validado (SHA-256) e abre o instalador automaticamente.",
+                                color = palette.muted,
+                                fontSize = 11.sp,
+                            )
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Button(
+                            onClick = { onToggleAutoUpdate(!autoUpdateEnabled) },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = if (autoUpdateEnabled) palette.accent else palette.panel,
+                            ),
+                            shape = RoundedCornerShape(10.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        ) {
+                            Text(
+                                text = if (autoUpdateEnabled) "Ativada" else "Desativada",
+                                color = if (autoUpdateEnabled) palette.bg else palette.text,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
                         }
                     }
 

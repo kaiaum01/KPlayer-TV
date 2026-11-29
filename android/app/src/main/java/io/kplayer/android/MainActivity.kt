@@ -371,13 +371,30 @@ class MainActivity : ComponentActivity() {
             var smartScanning by remember { mutableStateOf(false) }
             var smartBusyDeviceId by remember { mutableStateOf<String?>(null) }
             var smartStatusMessage by remember { mutableStateOf("") }
+            var homeSmartPins by remember {
+                mutableStateOf(
+                    prefs.getString("home_smart_pins", "").orEmpty()
+                        .split(",")
+                        .filter { it.isNotBlank() }
+                        .toSet(),
+                )
+            }
+            var homeSmartCustomized by remember {
+                mutableStateOf(prefs.getBoolean("home_smart_customized", false))
+            }
 
             // Auto-Update State (GitHub Releases & updates/latest.json)
             var updateRepo by remember {
                 mutableStateOf(
-                    prefs.getString("update_repo", BuildConfig.DEFAULT_UPDATE_REPO).orEmpty(),
+                    prefs.getString("update_repo", BuildConfig.DEFAULT_UPDATE_REPO)
+                        .orEmpty()
+                        .ifBlank { BuildConfig.DEFAULT_UPDATE_REPO.ifBlank { "kaiaum01/KPlayer-TV" } },
                 )
             }
+            var autoUpdateEnabled by remember {
+                mutableStateOf(prefs.getBoolean("auto_update_enabled", true))
+            }
+            var lastAutoUpdateVersion by remember { mutableStateOf("") }
             var updateInfo by remember { mutableStateOf<AppUpdateInfo?>(null) }
             var updateChecking by remember { mutableStateOf(false) }
             var updateDownloading by remember { mutableStateOf(false) }
@@ -491,24 +508,24 @@ class MainActivity : ComponentActivity() {
                 prefs.edit().putString("pinned_apps", updated.joinToString(",")).apply()
             }
 
-            fun checkUpdatesNow(repoOverride: String = updateRepo) {
-                scope.launch {
-                    updateChecking = true
-                    updateStatusMessage = ""
-                    val result = AutoUpdater.checkForUpdate(repository = repoOverride)
-                    updateInfo = result
-                    updateChecking = false
-                    if (result.updateAvailable) {
-                        updateStatusMessage = "Nova versão v${result.latestVersion} pronta para instalar!"
-                    } else if (result.errorMessage.isBlank() && result.repository.isNotBlank()) {
-                        updateStatusMessage = "Você já está na versão mais recente (v${result.currentVersion})."
-                    }
+            fun toggleHomeSmartPin(deviceId: String) {
+                val baseline = if (homeSmartCustomized) {
+                    homeSmartPins
+                } else {
+                    smartDevices.take(4).map { it.id }.toSet()
                 }
+                val updated = if (baseline.contains(deviceId)) baseline - deviceId else baseline + deviceId
+                homeSmartPins = updated
+                homeSmartCustomized = true
+                prefs.edit()
+                    .putString("home_smart_pins", updated.joinToString(","))
+                    .putBoolean("home_smart_customized", true)
+                    .apply()
             }
 
-            fun startApkDownloadAndInstall() {
-                val info = updateInfo ?: return
-                if (updateDownloading) return
+            fun startApkDownloadAndInstall(infoOverride: AppUpdateInfo? = null) {
+                val info = infoOverride ?: updateInfo ?: return
+                if (updateDownloading || info.apkUrl.isBlank()) return
                 scope.launch {
                     updateDownloading = true
                     updateDownloadProgress = 0f
@@ -537,6 +554,35 @@ class MainActivity : ComponentActivity() {
                         is ApkDownloadResult.Error -> {
                             updateStatusMessage = result.message
                         }
+                    }
+                }
+            }
+
+            fun checkUpdatesNow(
+                repoOverride: String = updateRepo,
+                autoInstallIfAvailable: Boolean = false,
+            ) {
+                scope.launch {
+                    updateChecking = true
+                    updateStatusMessage = ""
+                    val result = AutoUpdater.checkForUpdate(repository = repoOverride)
+                    updateInfo = result
+                    updateChecking = false
+                    if (result.updateAvailable) {
+                        updateStatusMessage = "Nova versão v${result.latestVersion} pronta para instalar!"
+                        if (
+                            autoInstallIfAvailable &&
+                            autoUpdateEnabled &&
+                            result.apkUrl.isNotBlank() &&
+                            lastAutoUpdateVersion != result.latestVersion &&
+                            playback.activeVideo == null &&
+                            playback.activeIptv == null
+                        ) {
+                            lastAutoUpdateVersion = result.latestVersion
+                            startApkDownloadAndInstall(result)
+                        }
+                    } else if (result.errorMessage.isBlank() && result.repository.isNotBlank()) {
+                        updateStatusMessage = "Você já está na versão mais recente (v${result.currentVersion})."
                     }
                 }
             }
@@ -711,7 +757,16 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 if (updateRepo.isNotBlank()) {
-                    checkUpdatesNow(updateRepo)
+                    checkUpdatesNow(updateRepo, autoInstallIfAvailable = autoUpdateEnabled)
+                }
+            }
+
+            // Periodic background auto-update check every 30 minutes
+            LaunchedEffect(updateRepo, autoUpdateEnabled) {
+                if (updateRepo.isBlank() || !autoUpdateEnabled) return@LaunchedEffect
+                while (true) {
+                    delay(30L * 60L * 1000L)
+                    checkUpdatesNow(updateRepo, autoInstallIfAvailable = true)
                 }
             }
 
@@ -895,6 +950,14 @@ class MainActivity : ComponentActivity() {
                                 updateDownloading = updateDownloading,
                                 updateDownloadProgress = updateDownloadProgress,
                                 updateStatusMessage = updateStatusMessage,
+                                autoUpdateEnabled = autoUpdateEnabled,
+                                onToggleAutoUpdate = { enabled ->
+                                    autoUpdateEnabled = enabled
+                                    prefs.edit().putBoolean("auto_update_enabled", enabled).apply()
+                                    if (enabled && updateRepo.isNotBlank()) {
+                                        checkUpdatesNow(updateRepo, autoInstallIfAvailable = true)
+                                    }
+                                },
                                 onSelectTheme = { idx ->
                                     themeIndex = idx
                                     prefs.edit().putInt("theme_index", idx).apply()
@@ -1080,6 +1143,65 @@ class MainActivity : ComponentActivity() {
                                             },
                                             flixSettings = flixSettings,
                                             onOpenScenery = { showAmbientScenery = true },
+                                            smartDevices = smartDevices,
+                                            homeSmartPins = homeSmartPins,
+                                            homeSmartCustomized = homeSmartCustomized,
+                                            smartBusyDeviceId = smartBusyDeviceId,
+                                            updateDownloading = updateDownloading,
+                                            updateDownloadProgress = updateDownloadProgress,
+                                            onToggleSmartDevice = { dev, nextOn ->
+                                                scope.launch {
+                                                    smartBusyDeviceId = dev.id
+                                                    val dpKey = dev.powerDp.ifBlank { if (dev.fromCloud) "switch_1" else "1" }
+                                                    val res = if (smartQrSession != null && dev.fromCloud) {
+                                                        TuyaQrAuthManager.sendCloudCommands(
+                                                            this@MainActivity,
+                                                            dev.id,
+                                                            listOf(dpKey to nextOn),
+                                                        )
+                                                    } else {
+                                                        TuyaSmartManager.sendLanControlV33(dev, mapOf(dpKey to nextOn))
+                                                    }
+                                                    smartStatusMessage = res.message
+                                                    if (res.ok) {
+                                                        val updated = smartDevices.map {
+                                                            if (it.id == dev.id) it.copy(isOn = nextOn, online = true) else it
+                                                        }
+                                                        smartDevices = updated
+                                                        TuyaSmartManager.saveDevices(this@MainActivity, updated)
+                                                    }
+                                                    smartBusyDeviceId = null
+                                                }
+                                            },
+                                            onToggleHomeSmartPin = ::toggleHomeSmartPin,
+                                            onBulkSmartOff = {
+                                                scope.launch {
+                                                    val targets = smartDevices.filter { it.online && it.isOn }
+                                                    var okCount = 0
+                                                    targets.forEach { dev ->
+                                                        val dpKey = dev.powerDp.ifBlank { if (dev.fromCloud) "switch_1" else "1" }
+                                                        val res = if (smartQrSession != null && dev.fromCloud) {
+                                                            TuyaQrAuthManager.sendCloudCommands(
+                                                                this@MainActivity,
+                                                                dev.id,
+                                                                listOf(dpKey to false),
+                                                            )
+                                                        } else {
+                                                            TuyaSmartManager.sendLanControlV33(dev, mapOf(dpKey to false))
+                                                        }
+                                                        if (res.ok) okCount++
+                                                    }
+                                                    if (okCount > 0) {
+                                                        val updated = smartDevices.map { d ->
+                                                            if (targets.any { it.id == d.id }) d.copy(isOn = false) else d
+                                                        }
+                                                        smartDevices = updated
+                                                        TuyaSmartManager.saveDevices(this@MainActivity, updated)
+                                                    }
+                                                }
+                                            },
+                                            onRefreshSmartDevices = ::scanSmartDevices,
+                                            onInstallUpdateNow = { startApkDownloadAndInstall() },
                                         )
 
                                         AndroidTab.MUSIC -> MusicLibraryPortraitScreen(
@@ -1184,6 +1306,12 @@ class MainActivity : ComponentActivity() {
                                             busyDeviceId = smartBusyDeviceId,
                                             statusMessage = smartStatusMessage,
                                             isWide = isWide,
+                                            homePinnedIds = if (homeSmartCustomized) {
+                                                homeSmartPins
+                                            } else {
+                                                smartDevices.take(4).map { it.id }.toSet()
+                                            },
+                                            onToggleHomePin = ::toggleHomeSmartPin,
                                             onScanNetwork = ::scanSmartDevices,
                                             onQrLoginSuccess = { session ->
                                                 smartQrSession = session
@@ -1366,19 +1494,7 @@ class MainActivity : ComponentActivity() {
                                     }
                                 }
 
-                                // Broadcast News-Channel Style Bottom Ticker
-                                TvBottomNewsTicker(
-                                    palette = palette,
-                                    weather = weatherSummary,
-                                    newsHeadlines = newsHeadlines,
-                                    matches = footballMatches,
-                                    favoriteTeam = favoriteTeam,
-                                    quickChannels = iptvItems.ifEmpty { quickIptvChannels },
-                                    playback = playback,
-                                    onOpenTab = ::navigateTab,
-                                    onOpenMatch = ::openFootballMatch,
-                                    onPlayChannel = { ch -> playIptvAndRecord(ch) },
-                                )
+                                // Minimalist layout: bottom news ticker omitted
                             }
                         }
                     }

@@ -2376,7 +2376,7 @@ async function createServer() {
     } catch {
       // Fallback below
     }
-    return '3.1.0';
+    return '0.0.2';
   }
 
   async function readLocalUpdateManifest(): Promise<Record<string, unknown> | null> {
@@ -4130,7 +4130,7 @@ async function createServer() {
       );
       await writeIfMissing(
         'Documents/Guia-KPlayer-TV.txt',
-        'KPlayer TV v0.0.1 — Android TV Box (Flix Launcher Edition)\n- Navegação 100% pelo Controle Remoto (Setas, OK, Voltar)\n- 4 temas cinematográficos (Cinema, Glass, Midnight, Minimal), Relógio Duo, Arco Solar e Modo Paisagem\n- Dock de Apps com brilho dinâmico, Top 10 Em Alta, Filtro de Gêneros, Perfis e Backup/Restaurar JSON\n- IPTV com EPG ao vivo, Filmes, Séries, Addons Stremio/M3U e Minhas Listas\n- Rádio Online, Músicas Hi-Fi com Letras .LRC, Vídeos Locais, Placar da Bola, Notícias e Clima\n'
+        'KPlayer TV v0.0.2 — Android TV Box (Minimalist Launcher + Casa Smart + Auto-Update)\n- Navegação 100% pelo Controle Remoto (Setas, OK, Voltar)\n- Interface minimalista com botões Liga / Desliga da Casa Smart (Tuya / Smart Life) na tela inicial\n- Login Smart Life via QR Code e controle local/nuvem\n- Atualização automática a cada nova versão via GitHub Releases & updates/latest.json\n- IPTV com EPG ao vivo, Filmes, Séries, Rádio Online, Músicas Hi-Fi com Letras .LRC, Vídeos Locais e Esportes\n'
       );
 
       // Generate a real tiny playable WAV audio sample in /Music/KPlayer-TV-Chime.wav

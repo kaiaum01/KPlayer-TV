@@ -1,14 +1,11 @@
-# KPlayer TV v0.0.1 — Reconstrução Completa Inspirada no Flix Launcher
+# KPlayer TV v0.0.2 — Interface Minimalista, Botões Casa Smart na Inicial & Auto-Update Automático
 
-**Versão:** `v0.0.1` (`versionCode = 400`)  
+**Versão:** `v0.0.2` (`versionCode = 401`)  
 **Plataforma:** Android TV Box & Android 7.0+ (API 24+) / Web TV Launcher (10-Foot / D-Pad / 4K)
 
-## Novidades da v0.0.1
+## Novidades da v0.0.2
 
-- **4 Temas Cinematográficos (Flix Looks):** `Cinema` (`#E50914`), `Glass` (translúcido fosco), `Midnight` (violeta profundo) e `Minimal` (alto contraste minimalista), além de paletas extras.
-- **Relógio Duo + Arco Solar + Clima 3 Dias:** Relógio estilo `Duo` / `Fino` / `Negrito` (`12h`/`24h`), saudação automática, data localizada, arco de nascer/pôr do sol (`SunArc`) e previsão do tempo em `°C` ou `°F`.
-- **Dock de Apps Personalizável com Brilho Dinâmico:** Escolha o formato do ícone (`Círculo`, `Squircle`, `Quadrado`, `Banner 16:9`), tamanho (`P`, `M`, `G`), nomes (`Sempre`, `No foco`, `Oculto`), **Brilho Colorido Dinâmico** no foco, animação (`Mola`, `Suave`, `Sem`), atalho `Todos os Apps` e opção de **Grade Completa de Apps** integrada na tela inicial.
-- **Catálogo, Billboard, Top 10 & Addons:** Destaque rotativo (Billboard) com prévia de trailer configurável, **Continuar Assistindo** com barra de progresso, **Top 10 Em Alta** com numeração gigante, filtro de gêneros, prévia de plano de fundo ao focar, ocultar títulos e suporte a **Addons/Listas Personalizadas (Stremio / M3U)**.
-- **Modo Paisagem (Aerial Scenery) & Inatividade:** Cenários aéreos curados (`Oceano`, `Cidades`, `Espaço`, `Lareira`, `Natureza`, `Cinema`, `Escuro Puro`), modo aleatório, escurecimento de fundo (`Baixo`, `Médio`, `Alto`), nome da cena e tempo de espera configurável.
-- **Perfis ("Quem está assistindo?"), Ajustes Pesquisáveis & Backup JSON:** Alternância rápida de perfis, busca instantânea nas configurações e exportação/restauração de backup em JSON.
-- **Correção de Instalação & Assinatura Fixa V1+V2+V3:** Assinatura Release permanente (`kplayer-release.keystore`, válida 2020–2055) com esquemas V1+V2+V3, `minSdk = 24` (Android 7.0+) e `versionCode = 400` para eliminar erro de "pacote inválido". Se você tinha uma versão antiga (`v3.4.0`) com chave temporária, desinstale-a uma única vez antes de instalar esta `v0.0.1`; a partir daqui todas as próximas atualizações instalarão por cima sem conflito.
+- **Interface Minimalista Otimizada para Botões (D-Pad):** Tela inicial limpa e direta ao ponto, com barra superior simplificada em 3 zonas, foco nítido de alto contraste e navegação espacial fluida com as setas e botão OK do controle remoto.
+- **Botões Liga / Desliga na Tela Inicial (Casa Smart):** Fixe seus dispositivos Tuya / Smart Life diretamente na tela inicial para ligar e desligar com um clique, com seletor "Escolher botões" e atalho rápido "Desligar tudo".
+- **Login Smart Life por QR Code Integrado:** Autenticação oficial por QR Code na TV (sem digitar senhas ou chaves da nuvem) com sincronização automática de dispositivos Wi-Fi e controle local + nuvem.
+- **Atualização Automática a Cada Nova Versão:** Verificação automática em segundo plano na abertura e a cada 30 minutos no canal oficial (`updates/latest.json` e GitHub Releases), com download automático do APK, validação SHA-256, checagem de assinatura e abertura imediata do instalador preservando listas e favoritos.

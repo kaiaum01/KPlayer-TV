@@ -38,6 +38,7 @@ import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.PowerSettingsNew
+import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SettingsRemote
@@ -145,6 +146,8 @@ fun TvSmartHomeScreen(
     onSaveDeviceConfig: (TuyaSmartDevice) -> Unit,
     onAddManualDevice: (id: String, name: String, ip: String, localKey: String, category: String) -> Unit,
     onDeleteDevice: (String) -> Unit,
+    homePinnedIds: Set<String> = emptySet(),
+    onToggleHomePin: (String) -> Unit = {},
 ) {
     var selectedId by remember { mutableStateOf(devices.firstOrNull()?.id.orEmpty()) }
     var showAddForm by remember { mutableStateOf(false) }
@@ -447,8 +450,10 @@ fun TvSmartHomeScreen(
                             dev = dev,
                             isSelected = dev.id == selectedId,
                             isBusy = busyDeviceId == dev.id,
+                            isPinnedHome = homePinnedIds.contains(dev.id),
                             onSelect = { selectedId = dev.id },
                             onTogglePower = { onTogglePower(dev, !dev.isOn) },
+                            onTogglePinHome = { onToggleHomePin(dev.id) },
                         )
                     }
                 }
@@ -459,10 +464,12 @@ fun TvSmartHomeScreen(
                         palette = palette,
                         device = selectedDevice,
                         isBusy = busyDeviceId == selectedDevice.id,
+                        isPinnedHome = homePinnedIds.contains(selectedDevice.id),
                         modifier = Modifier
                             .weight(0.95f)
                             .fillMaxHeight(),
                         onTogglePower = { nextOn -> onTogglePower(selectedDevice, nextOn) },
+                        onTogglePinHome = { onToggleHomePin(selectedDevice.id) },
                         onSendDps = { dps, summary -> onSendDps(selectedDevice, dps, summary) },
                         onSaveDeviceConfig = onSaveDeviceConfig,
                         onDeleteDevice = { onDeleteDevice(selectedDevice.id) },
@@ -489,8 +496,10 @@ fun TvSmartHomeScreen(
                             dev = dev,
                             isSelected = dev.id == selectedId,
                             isBusy = busyDeviceId == dev.id,
+                            isPinnedHome = homePinnedIds.contains(dev.id),
                             onSelect = { selectedId = dev.id },
                             onTogglePower = { onTogglePower(dev, !dev.isOn) },
+                            onTogglePinHome = { onToggleHomePin(dev.id) },
                         )
                     }
                 }
@@ -499,10 +508,12 @@ fun TvSmartHomeScreen(
                         palette = palette,
                         device = selectedDevice,
                         isBusy = busyDeviceId == selectedDevice.id,
+                        isPinnedHome = homePinnedIds.contains(selectedDevice.id),
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1.15f),
                         onTogglePower = { nextOn -> onTogglePower(selectedDevice, nextOn) },
+                        onTogglePinHome = { onToggleHomePin(selectedDevice.id) },
                         onSendDps = { dps, summary -> onSendDps(selectedDevice, dps, summary) },
                         onSaveDeviceConfig = onSaveDeviceConfig,
                         onDeleteDevice = { onDeleteDevice(selectedDevice.id) },
@@ -519,8 +530,10 @@ private fun SmartDeviceGridCard(
     dev: TuyaSmartDevice,
     isSelected: Boolean,
     isBusy: Boolean,
+    isPinnedHome: Boolean = false,
     onSelect: () -> Unit,
     onTogglePower: () -> Unit,
+    onTogglePinHome: () -> Unit = {},
 ) {
     var focused by remember { mutableStateOf(false) }
     val scale by animateFloatAsState(if (focused) 1.03f else 1f, label = "smartCardScale")
@@ -648,11 +661,37 @@ private fun SmartDeviceGridCard(
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Medium,
             )
-            Text(
-                text = if (dev.online) "Online" else "Offline",
-                color = palette.muted,
-                fontSize = 11.sp,
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(onClick = onTogglePinHome)
+                        .padding(horizontal = 6.dp, vertical = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Icon(
+                        Icons.Rounded.PushPin,
+                        contentDescription = if (isPinnedHome) "Remover da inicial" else "Fixar na inicial",
+                        tint = if (isPinnedHome) palette.accent else palette.muted,
+                        modifier = Modifier.size(13.dp),
+                    )
+                    Text(
+                        text = if (isPinnedHome) "Na inicial" else "Fixar",
+                        color = if (isPinnedHome) palette.accent else palette.muted,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+                Text(
+                    text = if (dev.online) "Online" else "Offline",
+                    color = palette.muted,
+                    fontSize = 11.sp,
+                )
+            }
         }
     }
 }
@@ -832,8 +871,10 @@ private fun SmartDeviceInspectorPane(
     palette: KPlayerThemePalette,
     device: TuyaSmartDevice,
     isBusy: Boolean,
+    isPinnedHome: Boolean = false,
     modifier: Modifier = Modifier,
     onTogglePower: (Boolean) -> Unit,
+    onTogglePinHome: () -> Unit = {},
     onSendDps: (Map<String, Any>, String) -> Unit,
     onSaveDeviceConfig: (TuyaSmartDevice) -> Unit,
     onDeleteDevice: () -> Unit,
@@ -884,6 +925,25 @@ private fun SmartDeviceInspectorPane(
                     )
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedButton(
+                        onClick = onTogglePinHome,
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                    ) {
+                        Icon(
+                            Icons.Rounded.PushPin,
+                            contentDescription = null,
+                            tint = if (isPinnedHome) palette.accent else palette.muted,
+                            modifier = Modifier.size(14.dp),
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            text = if (isPinnedHome) "Na inicial" else "Fixar",
+                            color = if (isPinnedHome) palette.accent else palette.text,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
                     Button(
                         onClick = { onTogglePower(true) },
                         enabled = !isBusy,

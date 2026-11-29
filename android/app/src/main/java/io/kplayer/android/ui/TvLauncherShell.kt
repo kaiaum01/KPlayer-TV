@@ -38,8 +38,11 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AcUnit
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
@@ -53,14 +56,19 @@ import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.Newspaper
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.Radio
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SettingsEthernet
+import androidx.compose.material.icons.rounded.SettingsRemote
 import androidx.compose.material.icons.rounded.SportsSoccer
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material.icons.rounded.Usb
 import androidx.compose.material.icons.rounded.WbSunny
@@ -70,6 +78,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -115,6 +124,7 @@ import io.kplayer.android.data.VideoItem
 import io.kplayer.android.data.WeatherSummary
 import io.kplayer.android.launcher.LauncherStatus
 import io.kplayer.android.player.PlaybackUiState
+import io.kplayer.android.smarthome.TuyaSmartDevice
 import io.kplayer.android.system.NetworkKind
 import io.kplayer.android.system.SystemHardwareStatus
 import io.kplayer.android.theme.KPlayerThemePalette
@@ -156,10 +166,10 @@ private fun currentGreeting(): String {
 }
 
 /**
- * Clean 3-Zone Top Android TV OS Launcher Bar matching the Web TV Launcher visual design.
+ * Minimalist 3-Zone Top Android TV Launcher Bar optimized for D-Pad remote navigation.
  * Zone 1: Brand wordmark
- * Zone 2: Horizontal single-line tabs with D-Pad focus highlight
- * Zone 3: Global Search + Weather + Real Network/USB + Update + Clock + Settings
+ * Zone 2: Clean single-line navigation tabs with crisp D-Pad focus highlight
+ * Zone 3: Single primary action (Ajustes / Update)
  */
 @Composable
 fun TvTopLauncherBar(
@@ -174,23 +184,11 @@ fun TvTopLauncherBar(
     onOpenUsbMedia: () -> Unit = {},
     onOpenSettings: () -> Unit,
 ) {
-    var clockText by remember {
-        mutableStateOf(SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date()))
-    }
-    LaunchedEffect(Unit) {
-        val fmt = SimpleDateFormat("HH:mm", Locale.getDefault())
-        while (true) {
-            clockText = fmt.format(Date())
-            delay(15_000L)
-        }
-    }
-
     val navTabs = listOf(
-        AndroidTab.HOME to "Para você",
-        AndroidTab.IPTV to "Ao vivo",
+        AndroidTab.HOME to "Início",
+        AndroidTab.IPTV to "Ao Vivo",
         AndroidTab.RADIO to "Rádio",
-        AndroidTab.MUSIC to "Biblioteca",
-        AndroidTab.FOOTBALL to "Esportes",
+        AndroidTab.MUSIC to "Músicas",
         AndroidTab.SMARTHOME to "Casa Smart",
         AndroidTab.APPS to "Apps",
     )
@@ -199,30 +197,34 @@ fun TvTopLauncherBar(
         modifier = Modifier
             .fillMaxWidth()
             .height(64.dp)
-            .background(palette.bg.copy(alpha = 0.88f))
-            .padding(horizontal = 24.dp),
+            .background(palette.bg.copy(alpha = 0.92f))
+            .padding(horizontal = 28.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         // Zone 1: Brand Wordmark
+        var brandFocused by remember { mutableStateOf(false) }
         Text(
             text = "KPlayer TV",
-            color = palette.text,
-            fontSize = 19.sp,
+            color = if (brandFocused) Color(0xFF0E1014) else palette.text,
+            fontSize = 18.sp,
             fontWeight = FontWeight.Bold,
             maxLines = 1,
             modifier = Modifier
-                .clip(CircleShape)
+                .clip(RoundedCornerShape(10.dp))
+                .onFocusChanged { brandFocused = it.isFocused }
+                .background(if (brandFocused) Color(0xFFF1F3F4) else Color.Transparent)
                 .clickable { onSelectTab(AndroidTab.HOME) }
-                .padding(horizontal = 8.dp, vertical = 4.dp),
+                .focusable()
+                .padding(horizontal = 10.dp, vertical = 6.dp),
         )
 
-        // Zone 2: Google TV Clean Single-Line Navigation Tabs with Pure-White Focus Pill
+        // Zone 2: Clean Single-Line Navigation Links
         LazyRow(
             modifier = Modifier
                 .weight(1f)
-                .padding(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(18.dp, Alignment.CenterHorizontally),
+                .padding(horizontal = 20.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             items(navTabs) { (tab, label) ->
@@ -235,17 +237,12 @@ fun TvTopLauncherBar(
                             scaleX = scale
                             scaleY = scale
                         }
-                        .clip(CircleShape)
+                        .clip(RoundedCornerShape(10.dp))
                         .onFocusChanged { focused = it.isFocused }
-                        .background(
-                            when {
-                                focused -> Color(0xFFF1F3F4)
-                                else -> Color.Transparent
-                            },
-                        )
+                        .background(if (focused) Color(0xFFF1F3F4) else Color.Transparent)
                         .clickable { onSelectTab(tab) }
                         .focusable()
-                        .padding(horizontal = 14.dp, vertical = 6.dp),
+                        .padding(horizontal = 14.dp, vertical = 7.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Text(
@@ -273,128 +270,56 @@ fun TvTopLauncherBar(
             }
         }
 
-        // Zone 3: Live TV System Tray (Search, Weather, Network, USB, Update, Clock, Settings)
+        // Zone 3: Single Primary Action (Ajustes / Atualizar)
+        var settingsFocused by remember { mutableStateOf(false) }
+        val settingsScale by animateFloatAsState(if (settingsFocused) 1.05f else 1f, label = "settingsBtnScale")
         Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            IconButton(
-                onClick = onOpenSearch,
-                modifier = Modifier
-                    .size(38.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(palette.panel.copy(alpha = 0.8f)),
-            ) {
-                Icon(
-                    Icons.Rounded.Search,
-                    contentDescription = "Busca Global",
-                    tint = palette.text,
-                    modifier = Modifier.size(19.dp),
+            modifier = Modifier
+                .graphicsLayer {
+                    scaleX = settingsScale
+                    scaleY = settingsScale
+                }
+                .clip(RoundedCornerShape(12.dp))
+                .onFocusChanged { settingsFocused = it.isFocused }
+                .background(
+                    when {
+                        settingsFocused -> Color(0xFFF1F3F4)
+                        updateAvailable -> palette.accent
+                        else -> palette.panel
+                    },
                 )
-            }
-
-            if (weather != null) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    modifier = Modifier.padding(horizontal = 2.dp),
-                ) {
-                    Icon(
-                        imageVector = if (weather.isDay) Icons.Rounded.WbSunny else Icons.Rounded.Cloud,
-                        contentDescription = weather.condition,
-                        tint = palette.accent,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Text(
-                        text = "${weather.tempC}°",
-                        color = palette.text,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                    )
-                }
-            }
-
-            // Real Ethernet / Wi-Fi / Offline hardware icon
-            val netIcon = when (hardwareStatus.networkKind) {
-                NetworkKind.ETHERNET -> Icons.Rounded.SettingsEthernet
-                NetworkKind.WIFI, NetworkKind.MOBILE -> Icons.Rounded.Wifi
-                NetworkKind.OFFLINE -> Icons.Rounded.WifiOff
-            }
+                .border(
+                    width = if (settingsFocused) 2.dp else 1.dp,
+                    color = if (settingsFocused) Color(0xFFF1F3F4) else palette.text.copy(alpha = 0.12f),
+                    shape = RoundedCornerShape(12.dp),
+                )
+                .clickable(onClick = onOpenSettings)
+                .focusable()
+                .padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
+        ) {
             Icon(
-                imageVector = netIcon,
-                contentDescription = hardwareStatus.networkKind.name,
-                tint = if (hardwareStatus.networkKind == NetworkKind.OFFLINE) Color(0xFFEF4444) else palette.muted,
-                modifier = Modifier.size(18.dp),
+                imageVector = if (updateAvailable) Icons.Rounded.SystemUpdate else Icons.Rounded.Settings,
+                contentDescription = "Ajustes",
+                tint = when {
+                    settingsFocused -> Color(0xFF0E1014)
+                    updateAvailable -> if (palette.isLight) Color.White else Color(0xFF0A0A0D)
+                    else -> palette.text
+                },
+                modifier = Modifier.size(16.dp),
             )
-
-            // Real USB Flash Drive indicator
-            if (hardwareStatus.usbConnected) {
-                IconButton(
-                    onClick = onOpenUsbMedia,
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(palette.accent.copy(alpha = 0.16f)),
-                ) {
-                    Icon(
-                        Icons.Rounded.Usb,
-                        contentDescription = "Pen Drive USB conectado",
-                        tint = palette.accent,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-            }
-
-            if (updateAvailable) {
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(palette.accent.copy(alpha = 0.16f))
-                        .border(1.dp, palette.accent.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
-                        .clickable(onClick = onOpenSettings)
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                ) {
-                    Icon(
-                        Icons.Rounded.SystemUpdate,
-                        contentDescription = "Atualização",
-                        tint = palette.accent,
-                        modifier = Modifier.size(15.dp),
-                    )
-                    Text(
-                        text = "v$latestVersion",
-                        color = palette.accent,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                    )
-                }
-            }
-
             Text(
-                text = clockText,
-                color = palette.text,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Bold,
+                text = if (updateAvailable) "Atualizar v$latestVersion" else "Ajustes",
+                color = when {
+                    settingsFocused -> Color(0xFF0E1014)
+                    updateAvailable -> if (palette.isLight) Color.White else Color(0xFF0A0A0D)
+                    else -> palette.text
+                },
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
             )
-
-            IconButton(
-                onClick = onOpenSettings,
-                modifier = Modifier
-                    .size(38.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(palette.panel.copy(alpha = 0.8f)),
-            ) {
-                Icon(
-                    Icons.Rounded.Settings,
-                    contentDescription = "Ajustes",
-                    tint = palette.text,
-                    modifier = Modifier.size(19.dp),
-                )
-            }
         }
     }
 }
@@ -519,943 +444,264 @@ fun TvLauncherHomeScreen(
     onCycleWallpaper: () -> Unit,
     flixSettings: FlixLauncherSettingsState = FlixLauncherSettingsState(),
     onOpenScenery: () -> Unit = {},
+    smartDevices: List<TuyaSmartDevice> = emptyList(),
+    homeSmartPins: Set<String> = emptySet(),
+    homeSmartCustomized: Boolean = false,
+    smartBusyDeviceId: String? = null,
+    updateDownloading: Boolean = false,
+    updateDownloadProgress: Float = 0f,
+    onToggleSmartDevice: (TuyaSmartDevice, Boolean) -> Unit = { _, _ -> },
+    onToggleHomeSmartPin: (String) -> Unit = {},
+    onBulkSmartOff: () -> Unit = {},
+    onRefreshSmartDevices: () -> Unit = {},
+    onInstallUpdateNow: () -> Unit = onOpenSettings,
 ) {
-    val greeting = remember { currentGreeting() }
-    val heroCtaFocusRequester = remember { FocusRequester() }
-    var activeSlide by remember { mutableIntStateOf(0) }
-    var newsIndex by remember { mutableIntStateOf(0) }
-    var showTeamPicker by remember { mutableStateOf(false) }
-
-    val heroSlides = listOf("Clima & Semana", "Notícias", "Meu Time", "TV ao Vivo")
+    val firstTileFocusRequester = remember { FocusRequester() }
+    var showSmartPicker by remember { mutableStateOf(false) }
+    var nowMillis by remember { mutableStateOf(System.currentTimeMillis()) }
 
     LaunchedEffect(Unit) {
-        runCatching { heroCtaFocusRequester.requestFocus() }
-    }
-
-    // Auto-rotate top Hero carousel every 7 seconds (pauses while choosing favorite team)
-    LaunchedEffect(showTeamPicker, newsHeadlines.size) {
-        if (showTeamPicker) return@LaunchedEffect
+        runCatching { firstTileFocusRequester.requestFocus() }
         while (true) {
-            delay(7_500L)
-            activeSlide = (activeSlide + 1) % heroSlides.size
-            if (activeSlide == 1 && newsHeadlines.isNotEmpty()) {
-                newsIndex = (newsIndex + 1) % newsHeadlines.size
-            }
+            nowMillis = System.currentTimeMillis()
+            delay(30_000L)
         }
     }
 
-    val favoriteMatch = remember(matches, favoriteTeam) {
-        val needle = normalizeTeamQuery(favoriteTeam)
-        if (needle.length >= 3) {
-            matches.firstOrNull { m ->
-                val h = normalizeTeamQuery(m.home)
-                val a = normalizeTeamQuery(m.away)
-                h.contains(needle) || needle.contains(h) || a.contains(needle) || needle.contains(a)
-            }
-        } else null
+    val localeBr = remember { Locale("pt", "BR") }
+    val timeText = remember(nowMillis) {
+        SimpleDateFormat("HH:mm", localeBr).format(Date(nowMillis))
     }
-    val highlightedMatch = favoriteMatch
-        ?: matches.firstOrNull { it.state == "live" }
-        ?: matches.firstOrNull()
+    val dateText = remember(nowMillis) {
+        SimpleDateFormat("EEEE, dd 'de' MMMM", localeBr)
+            .format(Date(nowMillis))
+            .replaceFirstChar { it.uppercase(localeBr) }
+    }
 
-    val orderedHomeApps = remember(installedApps, pinnedAppPackages) {
-        if (pinnedAppPackages.isEmpty()) {
-            installedApps.take(12)
+    val homeSmartDevices = remember(smartDevices, homeSmartPins, homeSmartCustomized) {
+        if (homeSmartCustomized) {
+            smartDevices.filter { it.id in homeSmartPins }
         } else {
-            val pinned = installedApps.filter { pinnedAppPackages.contains(it.packageName) }
-            val others = installedApps.filterNot { pinnedAppPackages.contains(it.packageName) }
-            (pinned + others).take(12)
+            smartDevices.take(6)
         }
     }
+    val activeSmartCount = remember(smartDevices) {
+        smartDevices.count { it.online && it.isOn }
+    }
 
-    val modules = listOf(
-        BuiltInTvModule("TV ao Vivo", "Canais + Guia EPG", Icons.Rounded.Tv) { onOpenTab(AndroidTab.IPTV) },
-        BuiltInTvModule("Filmes & Séries", "Catálogo sob demanda", Icons.Rounded.Movie) { onOpenTab(AndroidTab.IPTV) },
-        BuiltInTvModule("Rádio Online", "Brasil e mundo", Icons.Rounded.Radio) { onOpenTab(AndroidTab.RADIO) },
-        BuiltInTvModule("Músicas Hi-Fi", "${audioTracks.size} faixas · .LRC e EQ", Icons.Rounded.LibraryMusic) { onOpenTab(AndroidTab.MUSIC) },
-        BuiltInTvModule("Vídeos Locais", "${videos.size} vídeos · USB", Icons.Rounded.PlayArrow) { onOpenVideos() },
-        BuiltInTvModule("Placar da Bola", "${matches.count { it.state == "live" }} ao vivo", Icons.Rounded.SportsSoccer) { onOpenTab(AndroidTab.FOOTBALL) },
-        BuiltInTvModule("Casa Smart", "Tuya Wi-Fi · Ligar e configurar", Icons.Rounded.Lightbulb) { onOpenTab(AndroidTab.SMARTHOME) },
-        BuiltInTvModule("Apps da TV", "${installedApps.size} instalados", Icons.Rounded.Apps) { onOpenTab(AndroidTab.APPS) },
-        BuiltInTvModule(
-            title = "Ajustes & Update",
-            subtitle = if (updateInfo?.updateAvailable == true) "Nova v${updateInfo.latestVersion}!" else "Temas, PIN e Launcher",
-            icon = Icons.Rounded.Settings,
-        ) { onOpenSettings() },
-    )
+    val primaryModules = remember(
+        quickChannels.size,
+        quickRadios.size,
+        audioTracks.size,
+        videos.size,
+        smartDevices.size,
+        installedApps.size,
+    ) {
+        listOf(
+            BuiltInTvModule(
+                title = "TV ao Vivo",
+                subtitle = if (quickChannels.isNotEmpty()) "${quickChannels.size} canais" else "IPTV",
+                icon = Icons.Rounded.Tv,
+                onClick = { onOpenTab(AndroidTab.IPTV) },
+            ),
+            BuiltInTvModule(
+                title = "Rádio",
+                subtitle = if (quickRadios.isNotEmpty()) "${quickRadios.size} estações" else "Ao vivo",
+                icon = Icons.Rounded.Radio,
+                onClick = { onOpenTab(AndroidTab.RADIO) },
+            ),
+            BuiltInTvModule(
+                title = "Músicas",
+                subtitle = if (audioTracks.isNotEmpty()) "${audioTracks.size} faixas" else "Biblioteca",
+                icon = Icons.Rounded.LibraryMusic,
+                onClick = { onOpenTab(AndroidTab.MUSIC) },
+            ),
+            BuiltInTvModule(
+                title = "Vídeos",
+                subtitle = if (videos.isNotEmpty()) "${videos.size} arquivos" else "Mídia local",
+                icon = Icons.Rounded.Movie,
+                onClick = {
+                    if (videos.isNotEmpty()) onOpenVideos() else onOpenTab(AndroidTab.MUSIC)
+                },
+            ),
+            BuiltInTvModule(
+                title = "Casa Smart",
+                subtitle = if (smartDevices.isNotEmpty()) "${smartDevices.size} dispositivos" else "Smart Life",
+                icon = Icons.Rounded.Lightbulb,
+                onClick = { onOpenTab(AndroidTab.SMARTHOME) },
+            ),
+            BuiltInTvModule(
+                title = "Apps",
+                subtitle = if (installedApps.isNotEmpty()) "${installedApps.size} instalados" else "TV Box",
+                icon = Icons.Rounded.Apps,
+                onClick = { onOpenTab(AndroidTab.APPS) },
+            ),
+        )
+    }
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(
-            start = if (isWide) 32.dp else 18.dp,
-            end = if (isWide) 32.dp else 18.dp,
-            top = 20.dp,
-            bottom = 42.dp,
-        ),
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = if (isWide) 36.dp else 20.dp),
+        contentPadding = PaddingValues(top = 18.dp, bottom = 36.dp),
         verticalArrangement = Arrangement.spacedBy(24.dp),
     ) {
-        // 0. FLIX LAUNCHER HEADER: Duo Clock + Sunrise/Sunset Sun Arc + Weather + Ambient Scenery
+        // 1. Minimalist Header: Time + Date + Weather + Active Playback shortcut
         item {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(palette.panel.copy(alpha = 0.72f))
-                    .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(20.dp))
-                    .padding(horizontal = 20.dp, vertical = 14.dp),
+                modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(20.dp),
-                ) {
-                    FlixDuoClockCompose(settings = flixSettings, large = false)
-                    if (isWide && flixSettings.showSunArc) {
-                        FlixSunArcCompose()
-                    }
-                }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    if (weather != null) {
-                        val tempStr = if (flixSettings.tempFahrenheit) {
-                            "${(weather.tempC * 9 / 5) + 32}°F"
-                        } else {
-                            "${weather.tempC}°C"
-                        }
-                        Column(horizontalAlignment = Alignment.End) {
-                            Text(
-                                text = "$tempStr · ${weather.condition}",
-                                color = palette.text,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Bold,
-                            )
-                            Text(
-                                text = "${weather.city} · Perfil ${flixSettings.activeProfile}",
-                                color = palette.muted,
-                                fontSize = 11.sp,
-                            )
-                        }
-                    }
-                    OutlinedButton(
-                        onClick = onOpenScenery,
-                        shape = CircleShape,
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                    ) {
-                        Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = palette.accent, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Paisagem", color = palette.text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                    }
-                }
-            }
-        }
-
-        // 1. CINEMA SPOTLIGHT HERO STAGE — 4-Slide Auto-Rotating Hub (Weather+Week · News · Favorite Team · Live TV)
-        if (flixSettings.showBillboard) {
-        item {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(if (isWide) 338.dp else 318.dp)
-                    .clip(RoundedCornerShape(26.dp))
-                    .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(26.dp)),
-            ) {
-                Image(
-                    painter = painterResource(id = wallpaper.resId),
-                    contentDescription = "Fundo KPlayer TV Launcher",
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(
-                            Brush.horizontalGradient(
-                                colors = listOf(
-                                    Color.Black.copy(alpha = 0.92f),
-                                    Color.Black.copy(alpha = 0.68f),
-                                    Color.Black.copy(alpha = 0.28f),
-                                ),
-                            ),
-                        ),
-                )
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(
-                            Brush.verticalGradient(
-                                colors = listOf(
-                                    Color.Black.copy(alpha = 0.30f),
-                                    Color.Transparent,
-                                    Color.Black.copy(alpha = 0.84f),
-                                ),
-                            ),
-                        ),
-                )
-
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(if (isWide) 26.dp else 18.dp),
-                    verticalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    // Top bar: Greeting + Rotating Slide Selector Tabs + Wallpaper switcher
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = timeText,
+                        color = palette.text,
+                        fontSize = if (isWide) 46.sp else 38.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.weight(1f),
-                        ) {
+                        Text(
+                            text = dateText,
+                            color = palette.muted,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Medium,
+                        )
+                        if (weather != null) {
                             Text(
-                                text = greeting,
-                                color = palette.accent,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Bold,
+                                text = "• ${weather.tempC}°C ${weather.city}",
+                                color = palette.muted,
+                                fontSize = 15.sp,
                             )
-                            val contextLine = buildString {
-                                if (weather != null) {
-                                    append("· ${weather.tempC}°C ${weather.city} ")
-                                }
-                                if (launcherStatus.isLauncherModeActive) {
-                                    append("· Modo Lançador Padrão")
-                                } else {
-                                    append("· KPlayer TV v0.0.1")
-                                }
-                            }
-                            Text(
-                                text = contextLine,
-                                color = Color(0xFFD4D4D8),
-                                fontSize = 12.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            heroSlides.forEachIndexed { idx, label ->
-                                val selected = idx == activeSlide
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(
-                                            if (selected) palette.accent else Color.White.copy(alpha = 0.10f),
-                                        )
-                                        .clickable { activeSlide = idx }
-                                        .padding(horizontal = 10.dp, vertical = 5.dp),
-                                ) {
-                                    Text(
-                                        text = label,
-                                        color = if (selected) {
-                                            if (palette.isLight) Color.White else Color(0xFF080A0C)
-                                        } else {
-                                            Color(0xFFE4E4E7)
-                                        },
-                                        fontSize = 11.sp,
-                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                        maxLines = 1,
-                                    )
-                                }
-                            }
-                            if (isWide) {
-                                Spacer(Modifier.width(4.dp))
-                                IconButton(
-                                    onClick = onCycleWallpaper,
-                                    modifier = Modifier.size(30.dp),
-                                ) {
-                                    Icon(
-                                        Icons.Rounded.AutoAwesome,
-                                        contentDescription = "Trocar fundo (${wallpaper.label})",
-                                        tint = palette.accent,
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                }
-                            }
                         }
                     }
+                }
 
-                    // Rotating Spotlight Center-Bottom Content + Optional Now Playing Mini-Card
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.Bottom,
-                    ) {
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            Crossfade(targetState = activeSlide, label = "heroCarouselSlide") { slide ->
-                                when (slide) {
-                                    // SLIDE 0: CLIMA AGORA + PREVISÃO PARA A SEMANA
-                                    0 -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                        ) {
-                                            Icon(
-                                                imageVector = if (weather?.isDay == false) Icons.Rounded.Cloud else Icons.Rounded.WbSunny,
-                                                contentDescription = null,
-                                                tint = palette.accent,
-                                                modifier = Modifier.size(28.dp),
-                                            )
-                                            Text(
-                                                text = if (weather != null) {
-                                                    "${weather.tempC}°C agora · ${weather.condition}"
-                                                } else {
-                                                    "Carregando clima local..."
-                                                },
-                                                color = Color.White,
-                                                fontSize = if (isWide) 28.sp else 21.sp,
-                                                fontWeight = FontWeight.ExtraBold,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                        }
-                                        Text(
-                                            text = if (weather != null) {
-                                                "${weather.city} · Previsão para os próximos dias"
-                                            } else {
-                                                "Previsão automática da sua região para a semana"
-                                            },
-                                            color = Color(0xFFD4D4D8),
-                                            fontSize = 12.sp,
-                                        )
-                                        if (weather != null && weather.daily.isNotEmpty()) {
-                                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                                items(weather.daily.take(6)) { day ->
-                                                    Column(
-                                                        modifier = Modifier
-                                                            .width(86.dp)
-                                                            .clip(RoundedCornerShape(12.dp))
-                                                            .background(Color.White.copy(alpha = 0.10f))
-                                                            .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(12.dp))
-                                                            .padding(horizontal = 8.dp, vertical = 7.dp),
-                                                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                                                    ) {
-                                                        Text(
-                                                            text = day.dayLabel,
-                                                            color = palette.accent,
-                                                            fontSize = 11.sp,
-                                                            fontWeight = FontWeight.Bold,
-                                                            maxLines = 1,
-                                                        )
-                                                        Text(
-                                                            text = "${day.tempMaxC}° / ${day.tempMinC}°",
-                                                            color = Color.White,
-                                                            fontSize = 13.sp,
-                                                            fontWeight = FontWeight.ExtraBold,
-                                                        )
-                                                        Text(
-                                                            text = if (day.precipProb > 0) "${day.precipProb}% chuva" else day.condition,
-                                                            color = Color(0xFFD4D4D8),
-                                                            fontSize = 10.sp,
-                                                            maxLines = 1,
-                                                            overflow = TextOverflow.Ellipsis,
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
+                val activePlaybackTitle = playback.activeIptv?.name
+                    ?: playback.activeVideo?.title
+                    ?: playback.activeTrack?.title
+                    ?: playback.activeRadio?.name
+                    ?: ""
 
-                                    // SLIDE 1: NOTÍCIA EM DESTAQUE
-                                    1 -> {
-                                        val headline = newsHeadlines.getOrNull(newsIndex) ?: newsHeadlines.firstOrNull()
-                                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                            ) {
-                                                Icon(
-                                                    Icons.Rounded.Newspaper,
-                                                    contentDescription = null,
-                                                    tint = palette.accent,
-                                                    modifier = Modifier.size(18.dp),
-                                                )
-                                                Text(
-                                                    text = if (headline != null) {
-                                                        "Notícia em destaque · ${headline.source}"
-                                                    } else {
-                                                        "Manchetes em tempo real"
-                                                    },
-                                                    color = palette.accent,
-                                                    fontSize = 12.sp,
-                                                    fontWeight = FontWeight.Bold,
-                                                )
-                                            }
-                                            Text(
-                                                text = headline?.title ?: "Atualizando principais manchetes do Brasil e do mundo...",
-                                                color = Color.White,
-                                                fontSize = if (isWide) 24.sp else 18.sp,
-                                                fontWeight = FontWeight.ExtraBold,
-                                                lineHeight = if (isWide) 30.sp else 23.sp,
-                                                maxLines = 2,
-                                                overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier.widthIn(max = 620.dp),
-                                            )
-                                            if (!headline?.summary.isNullOrBlank()) {
-                                                Text(
-                                                    text = headline!!.summary,
-                                                    color = Color(0xFFD4D4D8),
-                                                    fontSize = 12.sp,
-                                                    lineHeight = 17.sp,
-                                                    maxLines = 2,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                    modifier = Modifier.widthIn(max = 600.dp),
-                                                )
-                                            }
-                                        }
-                                    }
-
-                                    // SLIDE 2: PLACAR DO SEU TIME
-                                    2 -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        ) {
-                                            Icon(
-                                                Icons.Rounded.Star,
-                                                contentDescription = null,
-                                                tint = palette.accent,
-                                                modifier = Modifier.size(18.dp),
-                                            )
-                                            Text(
-                                                text = if (favoriteMatch != null) {
-                                                    "Seu time ($favoriteTeam) · ${favoriteMatch.league}"
-                                                } else {
-                                                    "Seu time: $favoriteTeam · Destaque da rodada"
-                                                },
-                                                color = palette.accent,
-                                                fontSize = 12.sp,
-                                                fontWeight = FontWeight.Bold,
-                                            )
-                                        }
-                                        if (highlightedMatch != null) {
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                                                modifier = Modifier
-                                                    .clip(RoundedCornerShape(14.dp))
-                                                    .background(Color.White.copy(alpha = 0.10f))
-                                                    .clickable { onOpenMatch(highlightedMatch) }
-                                                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                                            ) {
-                                                Text(
-                                                    text = highlightedMatch.home,
-                                                    color = Color.White,
-                                                    fontSize = if (isWide) 22.sp else 17.sp,
-                                                    fontWeight = FontWeight.ExtraBold,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                )
-                                                Text(
-                                                    text = "${highlightedMatch.homeScore}  ×  ${highlightedMatch.awayScore}",
-                                                    color = palette.accent,
-                                                    fontSize = if (isWide) 26.sp else 20.sp,
-                                                    fontWeight = FontWeight.Black,
-                                                )
-                                                Text(
-                                                    text = highlightedMatch.away,
-                                                    color = Color.White,
-                                                    fontSize = if (isWide) 22.sp else 17.sp,
-                                                    fontWeight = FontWeight.ExtraBold,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                )
-                                            }
-                                            Text(
-                                                text = "${highlightedMatch.status} · Toque para abrir estatísticas completas, eventos e escalações",
-                                                color = Color(0xFFD4D4D8),
-                                                fontSize = 12.sp,
-                                            )
-                                        } else {
-                                            Text(
-                                                text = "Sem jogos listados agora para $favoriteTeam",
-                                                color = Color.White,
-                                                fontSize = 20.sp,
-                                                fontWeight = FontWeight.Bold,
-                                            )
-                                            Text(
-                                                text = "Abra o Placar da Bola para acompanhar campeonatos ao vivo e estatísticas.",
-                                                color = Color(0xFFD4D4D8),
-                                                fontSize = 12.sp,
-                                            )
-                                        }
-                                        if (showTeamPicker) {
-                                            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                                items(HERO_POPULAR_TEAMS) { club ->
-                                                    val activeClub = club.equals(favoriteTeam, ignoreCase = true)
-                                                    Box(
-                                                        modifier = Modifier
-                                                            .clip(RoundedCornerShape(8.dp))
-                                                            .background(
-                                                                if (activeClub) palette.accent else Color.White.copy(alpha = 0.14f),
-                                                            )
-                                                            .clickable {
-                                                                onSelectFavoriteTeam(club)
-                                                                showTeamPicker = false
-                                                            }
-                                                            .padding(horizontal = 10.dp, vertical = 5.dp),
-                                                    ) {
-                                                        Text(
-                                                            text = club,
-                                                            color = if (activeClub) Color(0xFF080A0C) else Color.White,
-                                                            fontSize = 11.sp,
-                                                            fontWeight = FontWeight.Bold,
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-
-                                    // SLIDE 3: TV AO VIVO & LAUNCHER
-                                    else -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        Text(
-                                            text = "Tudo na sua TV,",
-                                            color = Color.White,
-                                            fontSize = if (isWide) 30.sp else 23.sp,
-                                            fontWeight = FontWeight.ExtraBold,
-                                            lineHeight = if (isWide) 34.sp else 27.sp,
-                                        )
-                                        Text(
-                                            text = "direto na tela inicial.",
-                                            color = palette.accent,
-                                            fontSize = if (isWide) 30.sp else 23.sp,
-                                            fontWeight = FontWeight.ExtraBold,
-                                            lineHeight = if (isWide) 34.sp else 27.sp,
-                                        )
-                                        Text(
-                                            text = "Canais IPTV com guia EPG, filmes, séries, rádios, músicas Hi-Fi, busca por voz e seus apps Android reunidos.",
-                                            color = Color(0xFFE4E4E7),
-                                            fontSize = 13.sp,
-                                            maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.widthIn(max = 560.dp),
-                                        )
-                                    }
-                                }
-                            }
-
-                            Spacer(Modifier.height(2.dp))
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Button(
-                                    onClick = {
-                                        when (activeSlide) {
-                                            2 -> {
-                                                if (highlightedMatch != null) onOpenMatch(highlightedMatch)
-                                                else onOpenTab(AndroidTab.FOOTBALL)
-                                            }
-                                            else -> onOpenTab(AndroidTab.IPTV)
-                                        }
-                                    },
-                                    modifier = Modifier.focusRequester(heroCtaFocusRequester),
-                                    shape = CircleShape,
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = Color(0xFFF1F3F4),
-                                        contentColor = Color(0xFF0E1014),
-                                    ),
-                                    contentPadding = PaddingValues(horizontal = 22.dp, vertical = 12.dp),
-                                ) {
-                                    Icon(
-                                        if (activeSlide == 2) Icons.Rounded.SportsSoccer else Icons.Rounded.Tv,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                    Spacer(Modifier.width(8.dp))
-                                    Text(
-                                        text = if (activeSlide == 2) "Estatísticas & Placar" else "Assistir TV ao Vivo",
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 13.sp,
-                                    )
-                                }
-
-                                if (activeSlide == 2) {
-                                    OutlinedButton(
-                                        onClick = { showTeamPicker = !showTeamPicker },
-                                        shape = RoundedCornerShape(12.dp),
-                                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 11.dp),
-                                        colors = ButtonDefaults.outlinedButtonColors(
-                                            containerColor = Color.White.copy(alpha = 0.14f),
-                                            contentColor = Color.White,
-                                        ),
-                                    ) {
-                                        Icon(Icons.Rounded.Star, contentDescription = null, tint = palette.accent, modifier = Modifier.size(16.dp))
-                                        Spacer(Modifier.width(6.dp))
-                                        Text(
-                                            text = if (showTeamPicker) "Fechar times" else "Trocar time ($favoriteTeam)",
-                                            fontWeight = FontWeight.SemiBold,
-                                            fontSize = 12.sp,
-                                        )
-                                    }
-                                } else if (activeSlide == 1 && newsHeadlines.size > 1) {
-                                    OutlinedButton(
-                                        onClick = { newsIndex = (newsIndex + 1) % newsHeadlines.size },
-                                        shape = RoundedCornerShape(12.dp),
-                                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 11.dp),
-                                        colors = ButtonDefaults.outlinedButtonColors(
-                                            containerColor = Color.White.copy(alpha = 0.14f),
-                                            contentColor = Color.White,
-                                        ),
-                                    ) {
-                                        Text("Próxima notícia", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
-                                    }
-                                } else {
-                                    OutlinedButton(
-                                        onClick = onOpenSearch,
-                                        shape = RoundedCornerShape(12.dp),
-                                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 11.dp),
-                                        colors = ButtonDefaults.outlinedButtonColors(
-                                            containerColor = Color.White.copy(alpha = 0.14f),
-                                            contentColor = Color.White,
-                                        ),
-                                    ) {
-                                        Icon(Icons.Rounded.Mic, contentDescription = null, tint = palette.accent, modifier = Modifier.size(17.dp))
-                                        Spacer(Modifier.width(6.dp))
-                                        Text("Buscar / Voz", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                                    }
-                                }
-
-                                OutlinedButton(
-                                    onClick = onRequestDefaultLauncher,
-                                    shape = RoundedCornerShape(12.dp),
-                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 11.dp),
-                                    colors = ButtonDefaults.outlinedButtonColors(
-                                        containerColor = Color.White.copy(alpha = 0.10f),
-                                        contentColor = Color.White,
-                                    ),
-                                ) {
-                                    Icon(
-                                        Icons.Rounded.Home,
-                                        contentDescription = null,
-                                        tint = if (launcherStatus.isDefaultHome) palette.accent else Color.White,
-                                        modifier = Modifier.size(17.dp),
-                                    )
-                                    Spacer(Modifier.width(6.dp))
-                                    Text(
-                                        text = if (launcherStatus.isDefaultHome) "Launcher Padrão" else "Definir Padrão",
-                                        fontWeight = FontWeight.SemiBold,
-                                        fontSize = 12.sp,
-                                    )
-                                }
-                            }
-                        }
-
-                        // Live Now Playing Mini-Card inside Hero
-                        val nowTitle = playback.activeRadio?.name ?: playback.activeTrack?.title
-                        val nowSub = playback.activeRadio?.let { "Rádio ao vivo · ${it.country}" }
-                            ?: playback.activeTrack?.let { "${it.artist} · ${it.format}" }
-                        if (isWide && nowTitle != null) {
-                            Spacer(Modifier.width(20.dp))
-                            Row(
-                                modifier = Modifier
-                                    .widthIn(min = 240.dp, max = 310.dp)
-                                    .clip(RoundedCornerShape(18.dp))
-                                    .background(Color(0xC20C0E12))
-                                    .border(1.dp, Color.White.copy(alpha = 0.15f), RoundedCornerShape(18.dp))
-                                    .clickable(onClick = onOpenNowPlaying)
-                                    .padding(14.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
-                                VinylEmblem(
-                                    palette = palette,
-                                    sizeDp = 46,
-                                    artUri = playback.activeTrack?.artUri,
-                                )
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = if (playback.isPlaying) "Tocando agora" else "Pausado",
-                                        color = palette.accent,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                    )
-                                    Text(
-                                        text = nowTitle,
-                                        color = Color.White,
-                                        fontSize = 14.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    Text(
-                                        text = nowSub.orEmpty(),
-                                        color = Color(0xFFD4D4D8),
-                                        fontSize = 11.sp,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                                IconButton(
-                                    onClick = onTogglePlayPause,
-                                    modifier = Modifier
-                                        .size(40.dp)
-                                        .clip(CircleShape)
-                                        .background(palette.accent),
-                                ) {
-                                    Icon(
-                                        if (playback.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                                        contentDescription = "Tocar/Pausar",
-                                        tint = if (palette.isLight) Color.White else Color(0xFF080A0C),
-                                    )
-                                }
-                            }
-                        }
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (activePlaybackTitle.isNotBlank()) {
+                        TvMinimalActionButton(
+                            palette = palette,
+                            label = activePlaybackTitle,
+                            icon = if (playback.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                            highlighted = true,
+                            onClick = onOpenNowPlaying,
+                        )
+                    }
+                    if (!launcherStatus.isDefaultHome) {
+                        TvMinimalActionButton(
+                            palette = palette,
+                            label = "Definir Launcher",
+                            icon = Icons.Rounded.Home,
+                            highlighted = false,
+                            onClick = onRequestDefaultLauncher,
+                        )
                     }
                 }
             }
         }
-        }
 
-        // Optional USB Flash Drive Connected Strip
-        if (hardwareStatus.usbConnected) {
+        // Optional Automatic Update Progress / Install Banner
+        if (updateDownloading || updateInfo?.updateAvailable == true) {
             item {
+                val latestLabel = updateInfo?.latestVersion?.ifBlank { "nova" } ?: "nova"
+                val firstUpdateNote = updateInfo?.notes?.firstOrNull().orEmpty()
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(16.dp))
                         .background(palette.panel)
-                        .border(1.dp, palette.accent.copy(alpha = 0.45f), RoundedCornerShape(16.dp))
-                        .padding(horizontal = 18.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                        .border(1.5.dp, palette.accent.copy(alpha = 0.65f), RoundedCornerShape(16.dp))
+                        .padding(horizontal = 20.dp, vertical = 14.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Icon(Icons.Rounded.Usb, contentDescription = null, tint = palette.accent, modifier = Modifier.size(22.dp))
-                        Column {
-                            Text(
-                                text = "Pen Drive USB detectado (${hardwareStatus.usbLabel.ifBlank { "Externo" }})",
-                                color = palette.text,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 14.sp,
-                            )
-                            Text(
-                                text = "Acesse suas músicas e vídeos diretamente do armazenamento removível.",
-                                color = palette.muted,
-                                fontSize = 12.sp,
-                            )
-                        }
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = { onOpenTab(AndroidTab.MUSIC) }, shape = RoundedCornerShape(10.dp)) {
-                            Text("Músicas", color = palette.text, fontSize = 12.sp)
-                        }
-                        Button(
-                            onClick = onOpenVideos,
-                            shape = RoundedCornerShape(10.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = palette.accent),
-                        ) {
-                            Text("Vídeos", color = if (palette.isLight) Color.White else Color(0xFF080A0C), fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                        }
-                    }
-                }
-            }
-        }
-
-        // Optional Auto-Update Available Strip right below Hero
-        val pendingUpdate = updateInfo?.takeIf { it.updateAvailable }
-        if (pendingUpdate != null) {
-            item {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(palette.accent.copy(alpha = 0.12f))
-                        .border(1.dp, palette.accent.copy(alpha = 0.55f), RoundedCornerShape(16.dp))
-                        .clickable(onClick = onOpenSettings)
-                        .padding(horizontal = 18.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    Column(
                         modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        Icon(
-                            Icons.Rounded.SystemUpdate,
-                            contentDescription = null,
-                            tint = palette.accent,
-                            modifier = Modifier.size(24.dp),
+                        Text(
+                            text = if (updateDownloading) {
+                                "Atualização automática v$latestLabel em andamento (${(updateDownloadProgress * 100).toInt()}%)"
+                            } else {
+                                "Nova versão v$latestLabel disponível"
+                            },
+                            color = palette.text,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold,
                         )
-                        Column {
-                            Text(
-                                text = "Nova atualização KPlayer TV v${pendingUpdate.latestVersion} disponível",
-                                color = palette.text,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 14.sp,
+                        if (updateDownloading) {
+                            LinearProgressIndicator(
+                                progress = { updateDownloadProgress.coerceIn(0f, 1f) },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(5.dp)
+                                    .clip(RoundedCornerShape(4.dp)),
+                                color = palette.accent,
+                                trackColor = palette.elevated,
                             )
+                        } else if (firstUpdateNote.isNotBlank()) {
                             Text(
-                                text = pendingUpdate.notes.firstOrNull()
-                                    ?: "Toque em OK para baixar e instalar automaticamente preservando suas listas.",
+                                text = firstUpdateNote,
                                 color = palette.muted,
-                                fontSize = 12.sp,
+                                fontSize = 13.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
                     }
-                    Button(
-                        onClick = onOpenSettings,
-                        shape = RoundedCornerShape(10.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = palette.accent),
-                    ) {
-                        Text(
-                            text = "Atualizar agora",
-                            color = if (palette.isLight) Color.White else Color(0xFF080A0C),
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 12.sp,
+                    if (!updateDownloading) {
+                        Spacer(Modifier.width(16.dp))
+                        TvMinimalActionButton(
+                            palette = palette,
+                            label = "Instalar agora",
+                            icon = Icons.Rounded.SystemUpdate,
+                            highlighted = true,
+                            onClick = onInstallUpdateNow,
                         )
                     }
                 }
             }
         }
 
-        // 2. CONTINUAR ASSISTINDO & RECENTES
-        if (recentHistory.isNotEmpty()) {
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Icon(Icons.Rounded.History, contentDescription = null, tint = palette.accent, modifier = Modifier.size(20.dp))
-                            Text(
-                                text = "Continuar Assistindo & Recentes",
-                                color = palette.text,
-                                fontSize = 18.sp,
-                                fontWeight = FontWeight.Bold,
-                            )
-                        }
-                        Text(
-                            text = "1 clique para retomar",
-                            color = palette.muted,
-                            fontSize = 12.sp,
-                        )
-                    }
-
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        items(recentHistory.take(8), key = { "${it.kind}:${it.id}" }) { rec ->
-                            var focused by remember { mutableStateOf(false) }
-                            val scale by animateFloatAsState(if (focused) 1.04f else 1f, label = "recentScale")
-                            val kindIcon = when (rec.kind) {
-                                "iptv" -> Icons.Rounded.Tv
-                                "radio" -> Icons.Rounded.Radio
-                                "video" -> Icons.Rounded.Movie
-                                else -> Icons.Rounded.LibraryMusic
-                            }
-                            Row(
-                                modifier = Modifier
-                                    .width(236.dp)
-                                    .graphicsLayer {
-                                        scaleX = scale
-                                        scaleY = scale
-                                    }
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .background(if (focused) palette.elevated else palette.panel)
-                                    .onFocusChanged { focused = it.isFocused }
-                                    .border(
-                                        width = if (focused) 2.dp else 1.dp,
-                                        color = if (focused) palette.accent else palette.text.copy(alpha = 0.08f),
-                                        shape = RoundedCornerShape(16.dp),
-                                    )
-                                    .clickable { onResumeRecent(rec) }
-                                    .focusable()
-                                    .padding(14.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(40.dp)
-                                        .clip(RoundedCornerShape(11.dp))
-                                        .background(palette.accent.copy(alpha = 0.16f)),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Icon(kindIcon, contentDescription = null, tint = palette.accent, modifier = Modifier.size(20.dp))
-                                }
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = rec.title,
-                                        color = palette.text,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 13.sp,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    Text(
-                                        text = rec.subtitle.ifBlank { "Retomar agora" },
-                                        color = palette.muted,
-                                        fontSize = 11.sp,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // 3. CENTRAL EMBUTIDA (10-Foot Focus Modules Grid)
+        // 2. Primary 6-Button D-Pad Navigation Grid
         item {
+            val cols = if (isWide) 3 else 2
+            val rows = primaryModules.chunked(cols)
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.Bottom,
-                ) {
-                    Text(
-                        text = "Central Embutida",
-                        color = palette.text,
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    Text(
-                        text = "Setas navegam · OK abre · Menu abre Ajustes",
-                        color = palette.muted,
-                        fontSize = 12.sp,
-                    )
-                }
-
-                val cols = if (isWide) 4 else 2
-                modules.chunked(cols).forEach { rowItems ->
+                rows.forEachIndexed { rowIdx, rowModules ->
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        rowItems.forEach { mod ->
+                        rowModules.forEachIndexed { colIdx, mod ->
+                            val isFirst = rowIdx == 0 && colIdx == 0
                             TvFocusModuleCard(
                                 palette = palette,
                                 title = mod.title,
                                 subtitle = mod.subtitle,
                                 icon = mod.icon,
                                 onClick = mod.onClick,
-                                modifier = Modifier.weight(1f),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .then(
+                                        if (isFirst) Modifier.focusRequester(firstTileFocusRequester)
+                                        else Modifier,
+                                    ),
                             )
                         }
-                        repeat(cols - rowItems.size) {
+                        repeat(cols - rowModules.size) {
                             Spacer(Modifier.weight(1f))
                         }
                     }
@@ -1463,299 +709,193 @@ fun TvLauncherHomeScreen(
             }
         }
 
-        // 4. SEUS APPS DO TV BOX (Real Android Icons + Pinned Favorites First)
+        // 3. Configurable ON/OFF Smart Device Buttons right on Home
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        text = if (pinnedAppPackages.isNotEmpty()) "Apps Fixados & TV Box" else "Seus Apps do TV Box",
-                        color = palette.text,
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    Text(
-                        text = "Gerenciar e fixar (${installedApps.size})",
-                        color = palette.accent,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = "Botões Liga / Desliga",
+                            color = palette.text,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Text(
+                            text = when {
+                                smartDevices.isEmpty() -> "Conecte sua conta Smart Life para acionar pela tela inicial"
+                                activeSmartCount > 0 -> "$activeSmartCount de ${smartDevices.size} ligados agora"
+                                else -> "Todos os ${smartDevices.size} dispositivos desligados"
+                            },
+                            color = palette.muted,
+                            fontSize = 13.sp,
+                        )
+                    }
+
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (smartDevices.isNotEmpty()) {
+                            TvMinimalActionButton(
+                                palette = palette,
+                                label = if (showSmartPicker) "Concluir" else "Escolher botões",
+                                icon = if (showSmartPicker) Icons.Rounded.Check else Icons.Rounded.Tune,
+                                highlighted = showSmartPicker,
+                                onClick = { showSmartPicker = !showSmartPicker },
+                            )
+                            TvMinimalActionButton(
+                                palette = palette,
+                                label = "Atualizar",
+                                icon = Icons.Rounded.Refresh,
+                                highlighted = false,
+                                onClick = onRefreshSmartDevices,
+                            )
+                        }
+                        if (activeSmartCount > 0) {
+                            TvMinimalActionButton(
+                                palette = palette,
+                                label = "Desligar tudo",
+                                icon = Icons.Rounded.PowerSettingsNew,
+                                highlighted = false,
+                                onClick = onBulkSmartOff,
+                            )
+                        }
+                    }
+                }
+
+                // Inline D-Pad picker to add/remove ON/OFF buttons from Home
+                if (showSmartPicker && smartDevices.isNotEmpty()) {
+                    Column(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable { onOpenTab(AndroidTab.APPS) }
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
-                    )
-                }
-
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    items(orderedHomeApps, key = { it.packageName }) { app ->
-                        TvAppLauncherTile(
-                            palette = palette,
-                            app = app,
-                            isPinned = pinnedAppPackages.contains(app.packageName),
-                            flixSettings = flixSettings,
-                            onClick = { onLaunchApp(app.packageName) },
-                        )
-                    }
-                    if (flixSettings.showAllAppsTile) {
-                        item {
-                            var focused by remember { mutableStateOf(false) }
-                            val scale by animateFloatAsState(
-                                if (focused && flixSettings.focusMotion != "none") 1.05f else 1f,
-                                label = "allAppsScale",
-                            )
-                            Column(
-                                modifier = Modifier
-                                    .width(148.dp)
-                                    .height(118.dp)
-                                    .graphicsLayer {
-                                        scaleX = scale
-                                        scaleY = scale
-                                    }
-                                    .clip(RoundedCornerShape(18.dp))
-                                    .background(palette.elevated)
-                                    .onFocusChanged { focused = it.isFocused }
-                                    .border(
-                                        width = if (focused) 2.dp else 1.dp,
-                                        color = if (focused) palette.accent else palette.text.copy(alpha = 0.12f),
-                                        shape = RoundedCornerShape(18.dp),
-                                    )
-                                    .clickable { onOpenTab(AndroidTab.APPS) }
-                                    .focusable()
-                                    .padding(14.dp),
-                                verticalArrangement = Arrangement.Center,
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                            ) {
-                                Icon(Icons.Rounded.Apps, contentDescription = null, tint = palette.accent, modifier = Modifier.size(26.dp))
-                                Spacer(Modifier.height(8.dp))
-                                Text(
-                                    text = "Todos os Apps",
-                                    color = palette.text,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    textAlign = TextAlign.Center,
-                                )
-                            }
-                        }
-                    }
-                }
-
-                // Optional Integrated All Apps Grid right on the Home screen (Flix Launcher mode)
-                if (flixSettings.showAllAppsRow && installedApps.isNotEmpty()) {
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        text = "Grade Completa de Apps (${installedApps.size})",
-                        color = palette.muted,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    val gridCols = if (isWide) 5 else 2
-                    installedApps.take(20).chunked(gridCols).forEach { rowApps ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            rowApps.forEach { app ->
-                                TvAppLauncherTile(
-                                    palette = palette,
-                                    app = app,
-                                    isPinned = pinnedAppPackages.contains(app.packageName),
-                                    flixSettings = flixSettings,
-                                    onClick = { onLaunchApp(app.packageName) },
-                                    modifier = Modifier.weight(1f),
-                                )
-                            }
-                            repeat(gridCols - rowApps.size) {
-                                Spacer(Modifier.weight(1f))
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // 4.5 TOP 10 EM ALTA (Flix Launcher Numbered Row)
-        if (flixSettings.showTopTen && quickChannels.isNotEmpty()) {
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(palette.panel)
+                            .border(1.dp, palette.dim, RoundedCornerShape(16.dp))
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         Text(
-                            text = "Top 10 Em Alta Hoje",
-                            color = palette.text,
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.Bold,
+                            text = "Selecione quais dispositivos aparecem na tela inicial:",
+                            color = palette.muted,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium,
                         )
-                        Text(
-                            text = "IPTV & Ao Vivo",
-                            color = palette.accent,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                    }
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        itemsIndexed(quickChannels.take(10), key = { idx, ch -> "top10_${idx}_${ch.id}" }) { idx, ch ->
-                            var focused by remember { mutableStateOf(false) }
-                            val scale by animateFloatAsState(
-                                if (focused && flixSettings.focusMotion != "none") 1.05f else 1f,
-                                label = "top10Scale",
-                            )
+                        val pickerCols = if (isWide) 3 else 2
+                        smartDevices.chunked(pickerCols).forEach { chunk ->
                             Row(
-                                modifier = Modifier
-                                    .width(248.dp)
-                                    .height(104.dp)
-                                    .graphicsLayer {
-                                        scaleX = scale
-                                        scaleY = scale
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                chunk.forEach { dev ->
+                                    val isPinned = if (homeSmartCustomized) {
+                                        dev.id in homeSmartPins
+                                    } else {
+                                        homeSmartDevices.any { it.id == dev.id }
                                     }
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .background(if (focused) palette.elevated else palette.panel)
-                                    .onFocusChanged { focused = it.isFocused }
-                                    .border(
-                                        width = if (focused) 2.dp else 1.dp,
-                                        color = if (focused) palette.accent else palette.text.copy(alpha = 0.08f),
-                                        shape = RoundedCornerShape(16.dp),
+                                    TvSmartPinChoiceChip(
+                                        palette = palette,
+                                        label = dev.name,
+                                        selected = isPinned,
+                                        onClick = { onToggleHomeSmartPin(dev.id) },
+                                        modifier = Modifier.weight(1f),
                                     )
-                                    .clickable { onPlayChannel(ch) }
-                                    .focusable()
-                                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                }
+                                repeat(pickerCols - chunk.size) {
+                                    Spacer(Modifier.weight(1f))
+                                }
+                            }
+                        }
+                    }
+                }
+
+                when {
+                    smartDevices.isEmpty() -> {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(palette.panel)
+                                .border(1.dp, palette.dim, RoundedCornerShape(16.dp))
+                                .padding(horizontal = 20.dp, vertical = 18.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
                                 Text(
-                                    text = "${idx + 1}",
-                                    color = if (focused) palette.accent else palette.text.copy(alpha = 0.28f),
-                                    fontSize = 44.sp,
-                                    fontWeight = FontWeight.Black,
+                                    text = "Nenhum dispositivo vinculado",
+                                    color = palette.text,
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.SemiBold,
                                 )
-                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Text(
-                                        text = ch.name,
-                                        color = palette.text,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 14.sp,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    Text(
-                                        text = ch.epgNow?.title ?: ch.group.ifBlank { "Transmissão ao vivo" },
-                                        color = palette.muted,
-                                        fontSize = 11.sp,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
+                                Text(
+                                    text = "Faça login com QR Code na Casa Smart para adicionar botões de liga e desliga aqui.",
+                                    color = palette.muted,
+                                    fontSize = 13.sp,
+                                )
                             }
+                            Spacer(Modifier.width(16.dp))
+                            TvMinimalActionButton(
+                                palette = palette,
+                                label = "Conectar QR Code",
+                                icon = Icons.Rounded.QrCode2,
+                                highlighted = true,
+                                onClick = { onOpenTab(AndroidTab.SMARTHOME) },
+                            )
                         }
                     }
-                }
-            }
-        }
 
-        // 5. ZAPPING RÁPIDO · IPTV & RÁDIOS AO VIVO
-        if (quickChannels.isNotEmpty() || quickRadios.isNotEmpty()) {
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = if (quickChannels.isNotEmpty()) "Zapping Rápido · IPTV" else "Rádios ao Vivo",
-                            color = palette.text,
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.Bold,
-                        )
-                        Text(
-                            text = "Abrir grade completa",
-                            color = palette.accent,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
+                    homeSmartDevices.isEmpty() -> {
+                        Row(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable { onOpenTab(if (quickChannels.isNotEmpty()) AndroidTab.IPTV else AndroidTab.RADIO) }
-                                .padding(horizontal = 8.dp, vertical = 4.dp),
-                        )
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(palette.panel)
+                                .border(1.dp, palette.dim, RoundedCornerShape(16.dp))
+                                .padding(horizontal = 20.dp, vertical = 18.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = "Nenhum botão fixado na tela inicial.",
+                                color = palette.muted,
+                                fontSize = 14.sp,
+                            )
+                            TvMinimalActionButton(
+                                palette = palette,
+                                label = "Escolher botões",
+                                icon = Icons.Rounded.Tune,
+                                highlighted = true,
+                                onClick = { showSmartPicker = true },
+                            )
+                        }
                     }
 
-                    if (quickChannels.isNotEmpty()) {
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            items(quickChannels.take(10), key = { it.id }) { ch ->
-                                var focused by remember { mutableStateOf(false) }
-                                val scale by animateFloatAsState(if (focused) 1.04f else 1f, label = "chScale")
+                    else -> {
+                        val smartCols = if (isWide) 3 else 2
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            homeSmartDevices.chunked(smartCols).forEach { rowDevices ->
                                 Row(
-                                    modifier = Modifier
-                                        .width(226.dp)
-                                        .graphicsLayer {
-                                            scaleX = scale
-                                            scaleY = scale
-                                        }
-                                        .clip(RoundedCornerShape(14.dp))
-                                        .background(if (focused) palette.elevated else palette.panel)
-                                        .onFocusChanged { focused = it.isFocused }
-                                        .border(
-                                            width = if (focused) 2.dp else 1.dp,
-                                            color = if (focused) palette.accent else palette.text.copy(alpha = 0.08f),
-                                            shape = RoundedCornerShape(14.dp),
-                                        )
-                                        .clickable { onPlayChannel(ch) }
-                                        .focusable()
-                                        .padding(12.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(38.dp)
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .background(palette.elevated),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Icon(Icons.Rounded.Tv, contentDescription = null, tint = palette.accent, modifier = Modifier.size(20.dp))
-                                    }
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(ch.name, color = palette.text, fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        Text(ch.epgNow?.title ?: ch.group.ifBlank { "Ao vivo" }, color = palette.muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    }
-                                }
-                            }
-                        }
-                    } else {
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            items(quickRadios.take(8), key = { it.id }) { st ->
-                                var focused by remember { mutableStateOf(false) }
-                                val scale by animateFloatAsState(if (focused) 1.04f else 1f, label = "radScale")
-                                Row(
-                                    modifier = Modifier
-                                        .width(226.dp)
-                                        .graphicsLayer {
-                                            scaleX = scale
-                                            scaleY = scale
-                                        }
-                                        .clip(RoundedCornerShape(14.dp))
-                                        .background(if (focused) palette.elevated else palette.panel)
-                                        .onFocusChanged { focused = it.isFocused }
-                                        .border(
-                                            width = if (focused) 2.dp else 1.dp,
-                                            color = if (focused) palette.accent else palette.text.copy(alpha = 0.08f),
-                                            shape = RoundedCornerShape(14.dp),
+                                    rowDevices.forEach { dev ->
+                                        TvSmartQuickToggleButton(
+                                            palette = palette,
+                                            device = dev,
+                                            busy = smartBusyDeviceId == dev.id,
+                                            onToggle = { onToggleSmartDevice(dev, !dev.isOn) },
+                                            modifier = Modifier.weight(1f),
                                         )
-                                        .clickable { onPlayRadio(st) }
-                                        .focusable()
-                                        .padding(12.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                ) {
-                                    Icon(Icons.Rounded.Radio, contentDescription = null, tint = palette.accent, modifier = Modifier.size(22.dp))
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(st.name, color = palette.text, fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        Text("${st.country} · ${st.codec}", color = palette.muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                    repeat(smartCols - rowDevices.size) {
+                                        Spacer(Modifier.weight(1f))
                                     }
                                 }
                             }
@@ -1765,94 +905,316 @@ fun TvLauncherHomeScreen(
             }
         }
 
-        // 6. PLACAR DA BOLA EMBEDDED SHELF
-        if (matches.isNotEmpty()) {
+        // 4. Continue Watching / Recent History (only shown when user has real playback history)
+        if (recentHistory.isNotEmpty()) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        Icon(
+                            Icons.Rounded.History,
+                            contentDescription = null,
+                            tint = palette.muted,
+                            modifier = Modifier.size(18.dp),
+                        )
                         Text(
-                            text = "Placar da Bola",
+                            text = "Continuar",
                             color = palette.text,
-                            fontSize = 18.sp,
+                            fontSize = 17.sp,
                             fontWeight = FontWeight.Bold,
                         )
-                        Text(
-                            text = "Ver todos os jogos",
-                            color = palette.accent,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable { onOpenTab(AndroidTab.FOOTBALL) }
-                                .padding(horizontal = 8.dp, vertical = 4.dp),
-                        )
-                    }
-
-                    val featured = remember(matches) {
-                        val live = matches.filter { it.state == "live" }
-                        (if (live.isNotEmpty()) live else matches).take(4)
                     }
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        items(featured, key = { it.id }) { m ->
-                            var focused by remember { mutableStateOf(false) }
-                            val scale by animateFloatAsState(if (focused) 1.04f else 1f, label = "matchScale")
-                            Column(
-                                modifier = Modifier
-                                    .width(250.dp)
-                                    .graphicsLayer {
-                                        scaleX = scale
-                                        scaleY = scale
-                                    }
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .background(if (focused) palette.elevated else palette.panel)
-                                    .onFocusChanged { focused = it.isFocused }
-                                    .border(
-                                        width = if (focused) 2.dp else 1.dp,
-                                        color = if (focused) palette.accent else palette.text.copy(alpha = 0.08f),
-                                        shape = RoundedCornerShape(16.dp),
-                                    )
-                                    .clickable { onOpenMatch(m) }
-                                    .focusable()
-                                    .padding(14.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                ) {
-                                    Text(m.league, color = palette.muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                                    Text(
-                                        text = m.status,
-                                        color = if (m.state == "live") palette.accent else palette.dim,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                    )
-                                }
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Text(m.home, color = palette.text, fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                                    Text(
-                                        text = "${m.homeScore} × ${m.awayScore}",
-                                        color = palette.accent,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        fontSize = 14.sp,
-                                        modifier = Modifier.padding(horizontal = 8.dp),
-                                    )
-                                    Text(m.away, color = palette.text, fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
-                                }
-                            }
+                        items(recentHistory.take(8), key = { it.id }) { item ->
+                            TvRecentResumeCard(
+                                palette = palette,
+                                item = item,
+                                onClick = { onResumeRecent(item) },
+                            )
                         }
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun TvMinimalActionButton(
+    palette: KPlayerThemePalette,
+    label: String,
+    icon: ImageVector,
+    highlighted: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var focused by remember { mutableStateOf(false) }
+    val scale by animateFloatAsState(if (focused) 1.05f else 1f, label = "actionBtnScale")
+    Row(
+        modifier = modifier
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .clip(RoundedCornerShape(12.dp))
+            .background(
+                when {
+                    focused -> Color(0xFFF1F3F4)
+                    highlighted -> palette.accent
+                    else -> palette.panel
+                },
+            )
+            .onFocusChanged { focused = it.isFocused }
+            .border(
+                width = if (focused) 2.5.dp else 1.dp,
+                color = if (focused) Color.White else if (highlighted) palette.accent else palette.dim,
+                shape = RoundedCornerShape(12.dp),
+            )
+            .clickable(onClick = onClick)
+            .focusable()
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val contentColor = when {
+            focused -> Color(0xFF0E1014)
+            highlighted -> Color(0xFF0E1014)
+            else -> palette.text
+        }
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = contentColor,
+            modifier = Modifier.size(17.dp),
+        )
+        Text(
+            text = label,
+            color = contentColor,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun TvSmartPinChoiceChip(
+    palette: KPlayerThemePalette,
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var focused by remember { mutableStateOf(false) }
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(
+                when {
+                    focused -> Color(0xFFF1F3F4)
+                    selected -> palette.accent.copy(alpha = 0.2f)
+                    else -> palette.elevated
+                },
+            )
+            .onFocusChanged { focused = it.isFocused }
+            .border(
+                width = if (focused) 2.5.dp else 1.dp,
+                color = when {
+                    focused -> Color.White
+                    selected -> palette.accent
+                    else -> palette.dim
+                },
+                shape = RoundedCornerShape(12.dp),
+            )
+            .clickable(onClick = onClick)
+            .focusable()
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = if (selected) Icons.Rounded.Check else Icons.Rounded.PushPin,
+            contentDescription = null,
+            tint = if (focused) Color(0xFF0E1014) else if (selected) palette.accent else palette.muted,
+            modifier = Modifier.size(16.dp),
+        )
+        Text(
+            text = label,
+            color = if (focused) Color(0xFF0E1014) else palette.text,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun TvSmartQuickToggleButton(
+    palette: KPlayerThemePalette,
+    device: TuyaSmartDevice,
+    busy: Boolean,
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var focused by remember { mutableStateOf(false) }
+    val scale by animateFloatAsState(if (focused) 1.04f else 1f, label = "smartBtnScale")
+    val isOn = device.isOn
+    val isOffline = !device.online
+
+    val bgColor = when {
+        focused -> Color(0xFFF1F3F4)
+        isOn -> palette.accent.copy(alpha = 0.22f)
+        else -> palette.panel
+    }
+    val borderColor = when {
+        focused -> Color.White
+        isOn -> palette.accent
+        else -> palette.dim
+    }
+    val titleColor = if (focused) Color(0xFF0E1014) else palette.text
+    val subColor = when {
+        focused -> Color(0xFF334155)
+        isOffline -> Color(0xFF94A3B8)
+        isOn -> palette.accent
+        else -> palette.muted
+    }
+
+    Row(
+        modifier = modifier
+            .height(92.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .clip(RoundedCornerShape(16.dp))
+            .background(bgColor)
+            .onFocusChanged { focused = it.isFocused }
+            .border(
+                width = if (focused) 2.5.dp else 1.5.dp,
+                color = borderColor,
+                shape = RoundedCornerShape(16.dp),
+            )
+            .clickable(enabled = !busy, onClick = onToggle)
+            .focusable()
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(
+                text = device.name,
+                color = titleColor,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = when {
+                    busy -> "Enviando..."
+                    isOffline -> "Offline"
+                    isOn -> "LIGADO"
+                    else -> "DESLIGADO"
+                },
+                color = subColor,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+            )
+            val deviceSubtitle = when (device.category.lowercase(Locale.ROOT)) {
+                "dj" -> "Lâmpada"
+                "cz" -> "Tomada"
+                "kg" -> "Interruptor"
+                "kt" -> "Ar-condicionado"
+                else -> if (device.fromCloud) "Smart Life" else device.ip
+            }
+            if (deviceSubtitle.isNotBlank()) {
+                Text(
+                    text = deviceSubtitle,
+                    color = if (focused) Color(0xFF475569) else palette.muted,
+                    fontSize = 11.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+
+        Spacer(Modifier.width(12.dp))
+
+        Box(
+            modifier = Modifier
+                .size(44.dp)
+                .clip(CircleShape)
+                .background(
+                    when {
+                        focused && isOn -> palette.accent
+                        focused -> Color(0xFFCBD5E1)
+                        isOn -> palette.accent
+                        else -> palette.elevated
+                    },
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.PowerSettingsNew,
+                contentDescription = if (isOn) "Desligar" else "Ligar",
+                tint = if (isOn || focused) Color(0xFF0E1014) else palette.muted,
+                modifier = Modifier.size(22.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun TvRecentResumeCard(
+    palette: KPlayerThemePalette,
+    item: RecentMediaItem,
+    onClick: () -> Unit,
+) {
+    var focused by remember { mutableStateOf(false) }
+    val scale by animateFloatAsState(if (focused) 1.04f else 1f, label = "recentScale")
+    Column(
+        modifier = Modifier
+            .width(210.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .clip(RoundedCornerShape(14.dp))
+            .background(if (focused) Color(0xFFF1F3F4) else palette.panel)
+            .onFocusChanged { focused = it.isFocused }
+            .border(
+                width = if (focused) 2.5.dp else 1.dp,
+                color = if (focused) Color.White else palette.dim,
+                shape = RoundedCornerShape(14.dp),
+            )
+            .clickable(onClick = onClick)
+            .focusable()
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Text(
+            text = item.title,
+            color = if (focused) Color(0xFF0E1014) else palette.text,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            text = item.subtitle.ifBlank { item.kind.uppercase(Locale.ROOT) },
+            color = if (focused) Color(0xFF475569) else palette.muted,
+            fontSize = 12.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 

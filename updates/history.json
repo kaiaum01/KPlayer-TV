@@ -1,7 +1,21 @@
 {
-  "latest": "0.0.1",
+  "latest": "0.0.2",
   "repository": "kaiaum01/KPlayer-TV",
   "releases": [
+    {
+      "version": "0.0.2",
+      "releasedAt": "2026-11-29T20:30:00Z",
+      "platform": "Android TV Box",
+      "apkUrl": "https://github.com/kaiaum01/KPlayer-TV/releases/download/v0.0.2/KPlayer-TV-v0.0.2-AndroidTV.apk",
+      "sha256": "",
+      "sizeBytes": 0,
+      "notes": [
+        "Interface Minimalista Otimizada para Botões (D-Pad): tela inicial limpa com foco nítido e navegação direta pelo controle remoto.",
+        "Botões Liga / Desliga na Tela Inicial (Casa Smart): fixe seus dispositivos Tuya / Smart Life na inicial para controlar com 1 clique.",
+        "Login Smart Life por QR Code Integrado: sincronize dispositivos Wi-Fi na TV escaneando o QR Code pelo app Smart Life.",
+        "Atualização Automática a Cada Nova Versão: verificação periódica automática, download com validação SHA-256 e instalação direta preservando listas."
+      ]
+    },
     {
       "version": "0.0.1",
       "releasedAt": "2026-11-29T19:07:23Z",

@@ -274,9 +274,9 @@ export const TERMS_PAGES: Array<{ title: string; body: [string, string, string] 
   {
     title: 'Sobre o KPlayer TV',
     body: [
-      'KPlayer TV v0.0.1 é um lançador e central de mídia independente para Android TV Box inspirado no Flix Launcher (controles remotos D-Pad, telas 16:9 e 4K). Reproduz suas músicas, vídeos locais/USB, rádios online, catálogos e listas IPTV. O aplicativo não hospeda, armazena nem distribui conteúdo próprio.',
-      'KPlayer TV v0.0.1 is an independent Android TV Box launcher and media center inspired by Flix Launcher (D-Pad remotes, 16:9 and 4K displays). It plays your local/USB music, videos, online radio, catalogs and IPTV playlists. The application does not host, store or distribute its own media content.',
-      'KPlayer TV v0.0.1 es un lanzador y centro multimedia independiente para Android TV Box inspirado en Flix Launcher (controles remotos D-Pad, pantallas 16:9 y 4K). Reproduce tu música, vídeos locales/USB, radio online y listas IPTV. La aplicación no aloja ni distribuye contenido propio.',
+      'KPlayer TV v0.0.2 é um lançador e central de mídia independente para Android TV Box (controles remotos D-Pad, telas 16:9 e 4K) com interface minimalista, Casa Smart Tuya via QR Code e atualização automática. Reproduz suas músicas, vídeos locais/USB, rádios online, catálogos e listas IPTV. O aplicativo não hospeda, armazena nem distribui conteúdo próprio.',
+      'KPlayer TV v0.0.2 is an independent Android TV Box launcher and media center (D-Pad remotes, 16:9 and 4K displays) with a minimalist interface, Tuya Smart Home QR login and automatic updates. It plays your local/USB music, videos, online radio, catalogs and IPTV playlists. The application does not host, store or distribute its own media content.',
+      'KPlayer TV v0.0.2 es un lanzador y centro multimedia independiente para Android TV Box (controles remotos D-Pad, pantallas 16:9 y 4K) con interfaz minimalista, Casa Smart Tuya por QR y actualización automática. Reproduce tu música, vídeos locales/USB, radio online y listas IPTV. La aplicación no aloja ni distribuye contenido propio.',
     ],
   },
   {

@@ -6,6 +6,7 @@ import {
   Film,
   Lightbulb,
   LogOut,
+  Pin,
   Plug,
   Power,
   PowerOff,
@@ -28,6 +29,9 @@ import { rgbToRgba, tvCardStyle, tvPanelStyle } from './TvMediaVisuals';
 interface TvSmartHomeViewProps {
   theme: KpTheme;
   notify: (msg: string) => void;
+  homePinnedIds?: string[];
+  onToggleHomePin?: (deviceId: string) => void;
+  onDevicesChange?: (devices: SmartDevice[]) => void;
 }
 
 type CategoryFilter = 'all' | 'lighting' | 'power' | 'climate' | 'sensors';
@@ -80,7 +84,13 @@ function getDpCode(device: SmartDevice, codes: string[]): string | null {
   return null;
 }
 
-export const TvSmartHomeView: React.FC<TvSmartHomeViewProps> = ({ theme, notify }) => {
+export const TvSmartHomeView: React.FC<TvSmartHomeViewProps> = ({
+  theme,
+  notify,
+  homePinnedIds = [],
+  onToggleHomePin,
+  onDevicesChange,
+}) => {
   const [devices, setDevices] = useState<SmartDevice[]>([]);
   const [cloudConfigured, setCloudConfigured] = useState(false);
   const [region, setRegion] = useState('us');
@@ -130,6 +140,7 @@ export const TvSmartHomeView: React.FC<TvSmartHomeViewProps> = ({ theme, notify 
         };
         const list = Array.isArray(data.devices) ? data.devices : [];
         setDevices(list);
+        onDevicesChange?.(list);
         setCloudConfigured(Boolean(data.cloudConfigured));
         setQrConnected(Boolean(data.qrConnected));
         if (data.qrUserCode) setQrAccountCode(data.qrUserCode);
@@ -772,7 +783,7 @@ export const TvSmartHomeView: React.FC<TvSmartHomeViewProps> = ({ theme, notify 
                     </button>
                   </div>
 
-                  <div className="flex items-center justify-between text-xs pt-2 border-t" style={{ borderColor: rgbToRgba(theme.text, 0.08) }}>
+                  <div className="flex items-center justify-between gap-2 text-xs pt-2 border-t" style={{ borderColor: rgbToRgba(theme.text, 0.08) }}>
                     <span className="flex items-center gap-1.5" style={{ color: dev.online ? theme.muted : '#f87171' }}>
                       {dev.online ? <Wifi className="w-3.5 h-3.5" /> : <WifiOff className="w-3.5 h-3.5" />}
                       {dev.online ? (dev.isOn ? 'Ligado' : 'Desligado') : 'Offline'}
@@ -781,10 +792,33 @@ export const TvSmartHomeView: React.FC<TvSmartHomeViewProps> = ({ theme, notify 
                         : ''}
                       {devTemp !== undefined ? ` · ${devTemp}°` : ''}
                     </span>
-                    <span className="flex items-center gap-1 font-semibold" style={{ color: theme.accent }}>
-                      <Sliders className="w-3.5 h-3.5" />
-                      Configurar
-                    </span>
+                    <div className="flex items-center gap-2.5 shrink-0">
+                      {onToggleHomePin && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onToggleHomePin(dev.id);
+                          }}
+                          className="inline-flex items-center gap-1 font-semibold hover:opacity-85 transition-opacity"
+                          style={{
+                            color: homePinnedIds.includes(dev.id) ? theme.accent : theme.muted,
+                          }}
+                          title={
+                            homePinnedIds.includes(dev.id)
+                              ? 'Remover botão da tela inicial'
+                              : 'Colocar botão Liga/Desliga na tela inicial'
+                          }
+                        >
+                          <Pin className="w-3.5 h-3.5" />
+                          {homePinnedIds.includes(dev.id) ? 'Na inicial' : 'Fixar'}
+                        </button>
+                      )}
+                      <span className="flex items-center gap-1 font-semibold" style={{ color: theme.accent }}>
+                        <Sliders className="w-3.5 h-3.5" />
+                        Configurar
+                      </span>
+                    </div>
                   </div>
                 </div>
               );
@@ -806,25 +840,43 @@ export const TvSmartHomeView: React.FC<TvSmartHomeViewProps> = ({ theme, notify 
                   </p>
                 </div>
 
-                <button
-                  type="button"
-                  disabled={busyId === selectedDevice.id}
-                  onClick={() =>
-                    void sendCommands(
-                      selectedDevice,
-                      [{ code: selectedDevice.powerDpCode, value: !selectedDevice.isOn }],
-                      `${selectedDevice.name}: ${!selectedDevice.isOn ? 'Ligado' : 'Desligado'}`
-                    )
-                  }
-                  className="px-4 py-2 rounded-xl text-sm font-bold flex items-center gap-2 shrink-0"
-                  style={{
-                    backgroundColor: selectedDevice.isOn ? theme.accent : rgbToRgba(theme.text, 0.12),
-                    color: selectedDevice.isOn ? (theme.isLight ? '#ffffff' : '#080a0c') : theme.text,
-                  }}
-                >
-                  <Power className="w-4 h-4" />
-                  {selectedDevice.isOn ? 'Desligar' : 'Ligar'}
-                </button>
+                <div className="flex items-center gap-2 shrink-0">
+                  {onToggleHomePin && (
+                    <button
+                      type="button"
+                      onClick={() => onToggleHomePin(selectedDevice.id)}
+                      className="px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 shrink-0"
+                      style={tvCardStyle(theme, homePinnedIds.includes(selectedDevice.id))}
+                    >
+                      <Pin
+                        className="w-3.5 h-3.5"
+                        style={{
+                          color: homePinnedIds.includes(selectedDevice.id) ? theme.accent : theme.muted,
+                        }}
+                      />
+                      {homePinnedIds.includes(selectedDevice.id) ? 'Na inicial' : 'Fixar na inicial'}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    disabled={busyId === selectedDevice.id}
+                    onClick={() =>
+                      void sendCommands(
+                        selectedDevice,
+                        [{ code: selectedDevice.powerDpCode, value: !selectedDevice.isOn }],
+                        `${selectedDevice.name}: ${!selectedDevice.isOn ? 'Ligado' : 'Desligado'}`
+                      )
+                    }
+                    className="px-4 py-2 rounded-xl text-sm font-bold flex items-center gap-2 shrink-0"
+                    style={{
+                      backgroundColor: selectedDevice.isOn ? theme.accent : rgbToRgba(theme.text, 0.12),
+                      color: selectedDevice.isOn ? (theme.isLight ? '#ffffff' : '#080a0c') : theme.text,
+                    }}
+                  >
+                    <Power className="w-4 h-4" />
+                    {selectedDevice.isOn ? 'Desligar' : 'Ligar'}
+                  </button>
+                </div>
               </div>
 
               {/* LAN Local Key Setup for LAN-only devices */}

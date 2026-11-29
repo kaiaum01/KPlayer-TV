@@ -103,6 +103,9 @@ export const TvSettingsView: React.FC<{
   onToggleLauncherMode: (enabled: boolean) => void;
   onToggleFullscreen: () => void;
   onOpenDefaultSetup: () => void;
+  initialTab?: SettingsTab;
+  autoUpdateEnabled?: boolean;
+  onToggleAutoUpdate?: (enabled: boolean) => void;
   notify: (msg: string) => void;
 }> = ({
   theme,
@@ -140,9 +143,15 @@ export const TvSettingsView: React.FC<{
   onToggleLauncherMode,
   onToggleFullscreen,
   onOpenDefaultSetup,
+  initialTab,
+  autoUpdateEnabled = true,
+  onToggleAutoUpdate,
   notify,
 }) => {
-  const [tab, setTab] = useState<SettingsTab>('flix-home');
+  const [tab, setTab] = useState<SettingsTab>(initialTab ?? 'flix-home');
+  useEffect(() => {
+    if (initialTab) setTab(initialTab);
+  }, [initialTab]);
   const [settingsSearch, setSettingsSearch] = useState('');
   const [confirmAdultModal, setConfirmAdultModal] = useState(false);
   const [newPin, setNewPin] = useState('');
@@ -850,7 +859,7 @@ export const TvSettingsView: React.FC<{
               <div>
                 <h3 className="text-lg font-bold">Auto-Update do KPlayer TV (Android TV Box)</h3>
                 <p className="text-sm mt-1" style={{ color: theme.muted }}>
-                  Versão instalada: <strong className="tabular-nums">v{updateStatus?.currentVersion || '0.0.1'}</strong>
+                  Versão instalada: <strong className="tabular-nums">v{updateStatus?.currentVersion || '0.0.2'}</strong>
                   {' · '}Canal oficial GitHub Releases & Updater (<span className="font-mono">updates/latest.json</span>)
                 </p>
               </div>
@@ -864,6 +873,33 @@ export const TvSettingsView: React.FC<{
                 Verificar
               </button>
             </div>
+
+            {onToggleAutoUpdate && (
+              <div
+                className="p-4 rounded-xl flex items-center justify-between gap-4"
+                style={tvCardStyle(theme, autoUpdateEnabled)}
+              >
+                <div>
+                  <div className="text-sm font-bold">
+                    Atualização automática a cada nova versão
+                  </div>
+                  <p className="text-xs mt-0.5" style={{ color: theme.muted }}>
+                    Verifica automaticamente na inicialização e em segundo plano; ao detectar nova versão, sincroniza e prepara o instalador preservando listas e favoritos.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onToggleAutoUpdate(!autoUpdateEnabled)}
+                  className="px-4 py-2 rounded-lg text-xs font-bold whitespace-nowrap shrink-0"
+                  style={{
+                    backgroundColor: autoUpdateEnabled ? theme.accent : rgbToRgba(theme.text, 0.12),
+                    color: autoUpdateEnabled ? (theme.isLight ? '#ffffff' : '#080a0c') : theme.text,
+                  }}
+                >
+                  {autoUpdateEnabled ? 'Ativada' : 'Desativada'}
+                </button>
+              </div>
+            )}
 
             {updateStatus && (
               <div className="p-5 rounded-xl space-y-3" style={tvCardStyle(theme, updateStatus.updateAvailable)}>

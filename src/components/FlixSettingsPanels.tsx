@@ -837,7 +837,7 @@ export const FlixBackupSettingsPanel: React.FC<{
         style={tvCardStyle(theme, false)}
       >
         <div>
-          <div className="text-sm font-semibold">Restaurar configurações padrão da v0.0.1</div>
+          <div className="text-sm font-semibold">Restaurar configurações padrão da v0.0.2</div>
           <div className="text-xs mt-0.5" style={{ color: theme.muted }}>
             Retorna tema Cinema, ícones circulares, relógio Duo e arco solar aos padrões.
           </div>

@@ -205,7 +205,7 @@ data class AppUpdateInfo(
 val KPLAYER_TERMS_PAGES = listOf(
     TermsPage(
         title = "1. Sobre o KPlayer TV (Android TV Box)",
-        body = "O KPlayer TV v0.0.1 é um lançador e central de mídia independente desenvolvido para Android TV Box e TVs com controle remoto D-Pad, refeito do zero com inspiração no Flix Launcher. Traz 4 temas cinematográficos (Cinema, Glass, Midnight, Minimal), Relógio Duo com Arco Solar, Dock de apps personalizável com brilho colorido dinâmico, Top 10 Em Alta, Modo Paisagem, ajustes pesquisáveis, backup/restauração em JSON, IPTV com EPG, Placar da Bola e Auto-Update com assinatura fixa.",
+        body = "O KPlayer TV v0.0.2 é um lançador e central de mídia independente desenvolvido para Android TV Box e TVs com controle remoto D-Pad. Traz interface simplificada otimizada para controle remoto, botões rápidos de liga e desliga para Casa Smart (Tuya / Smart Life com login QR) direto na tela inicial, IPTV com EPG, Rádio, Músicas, Placar da Bola e atualização automática a cada nova versão com assinatura fixa.",
     ),
     TermsPage(
         title = "2. Fontes Abertas e Agregadores (IPTV e Rádio)",

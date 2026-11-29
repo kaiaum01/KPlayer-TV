@@ -1,16 +1,14 @@
 {
-  "version": "0.0.1",
-  "releasedAt": "2026-11-29T19:07:23Z",
+  "version": "0.0.2",
+  "releasedAt": "2026-11-29T20:30:00Z",
   "repository": "kaiaum01/KPlayer-TV",
   "branch": "main",
-  "releasePageUrl": "https://github.com/kaiaum01/KPlayer-TV/releases/tag/v0.0.1",
+  "releasePageUrl": "https://github.com/kaiaum01/KPlayer-TV/releases/tag/v0.0.2",
   "notes": [
-    "4 Temas Cinematográficos (Flix Looks): `Cinema` (`#E50914`), `Glass` (translúcido fosco), `Midnight` (violeta profundo) e `Minimal` (alto contraste minimalista), além de paletas ex",
-    "Relógio Duo + Arco Solar + Clima 3 Dias: Relógio estilo `Duo` / `Fino` / `Negrito` (`12h`/`24h`), saudação automática, data localizada, arco de nascer/pôr do sol (`SunArc`) e previ",
-    "Dock de Apps Personalizável com Brilho Dinâmico: Escolha o formato do ícone (`Círculo`, `Squircle`, `Quadrado`, `Banner 16:9`), tamanho (`P`, `M`, `G`), nomes (`Sempre`, `No foco`,",
-    "Catálogo, Billboard, Top 10 & Addons: Destaque rotativo (Billboard) com prévia de trailer configurável, Continuar Assistindo com barra de progresso, Top 10 Em Alta com numeração gi",
-    "Modo Paisagem (Aerial Scenery) & Inatividade: Cenários aéreos curados (`Oceano`, `Cidades`, `Espaço`, `Lareira`, `Natureza`, `Cinema`, `Escuro Puro`), modo aleatório, escurecimento",
-    "Perfis (\"Quem está assistindo?\"), Ajustes Pesquisáveis & Backup JSON: Alternância rápida de perfis, busca instantânea nas configurações e exportação/restauração de backup em JSON."
+    "Interface Minimalista Otimizada para Botões (D-Pad): tela inicial limpa com foco nítido e navegação direta pelo controle remoto.",
+    "Botões Liga / Desliga na Tela Inicial (Casa Smart): fixe seus dispositivos Tuya / Smart Life na inicial para controlar com 1 clique.",
+    "Login Smart Life por QR Code Integrado: sincronize dispositivos Wi-Fi na TV escaneando o QR Code pelo app Smart Life.",
+    "Atualização Automática a Cada Nova Versão: verificação periódica automática, download com validação SHA-256 e instalação direta preservando listas."
   ],
   "preserveUserPaths": [
     "iptv_usuario/",
@@ -21,12 +19,12 @@
     "favorites.txt"
   ],
   "android": {
-    "filename": "KPlayer-TV-v0.0.1-AndroidTV.apk",
-    "path": "releases/KPlayer-TV-v0.0.1-AndroidTV.apk",
-    "url": "https://github.com/kaiaum01/KPlayer-TV/releases/download/v0.0.1/KPlayer-TV-v0.0.1-AndroidTV.apk",
-    "releaseUrl": "https://github.com/kaiaum01/KPlayer-TV/releases/download/v0.0.1/KPlayer-TV-v0.0.1-AndroidTV.apk",
-    "sha256Url": "https://github.com/kaiaum01/KPlayer-TV/releases/download/v0.0.1/KPlayer-TV-v0.0.1-AndroidTV.apk.sha256",
-    "sha256": "81b119f6d042cbc4c267994760ff2aaaed0abdfdf45e363b8cf12b3aeeb9165c",
-    "sizeBytes": 18402507
+    "filename": "KPlayer-TV-v0.0.2-AndroidTV.apk",
+    "path": "releases/KPlayer-TV-v0.0.2-AndroidTV.apk",
+    "url": "https://github.com/kaiaum01/KPlayer-TV/releases/download/v0.0.2/KPlayer-TV-v0.0.2-AndroidTV.apk",
+    "releaseUrl": "https://github.com/kaiaum01/KPlayer-TV/releases/download/v0.0.2/KPlayer-TV-v0.0.2-AndroidTV.apk",
+    "sha256Url": "https://github.com/kaiaum01/KPlayer-TV/releases/download/v0.0.2/KPlayer-TV-v0.0.2-AndroidTV.apk.sha256",
+    "sha256": "",
+    "sizeBytes": 0
   }
 }

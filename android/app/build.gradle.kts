@@ -12,14 +12,16 @@ android {
         applicationId = "io.kplayer.android"
         minSdk = 24
         targetSdk = 34
-        versionCode = 400
-        versionName = "0.0.1"
+        versionCode = 401
+        versionName = "0.0.2"
 
-        val updateRepo = (project.findProperty("KPLAYER_UPDATE_REPO") as String? ?: "")
+        val updateRepo = (project.findProperty("KPLAYER_UPDATE_REPO") as String? ?: "kaiaum01/KPlayer-TV")
             .trim()
+            .ifBlank { "kaiaum01/KPlayer-TV" }
             .replace("\"", "")
         val updateBranch = (project.findProperty("KPLAYER_UPDATE_BRANCH") as String? ?: "main")
             .trim()
+            .ifBlank { "main" }
             .replace("\"", "")
         buildConfigField("String", "DEFAULT_UPDATE_REPO", "\"$updateRepo\"")
         buildConfigField("String", "UPDATE_BRANCH", "\"$updateBranch\"")

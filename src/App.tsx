@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { KP_THEMES } from './themes';
 import type {
+  AppUpdateStatus,
   EqPresetName,
   FootballMatch,
   IptvChannel,
@@ -27,6 +28,7 @@ import type {
   RadioStation,
   RecentMediaItem,
   RepeatMode,
+  SmartDevice,
   VideoFit,
   WeatherData,
   WeatherLocation,
@@ -41,7 +43,7 @@ import {
   parseLrc,
 } from './utils/media';
 import { playUiSfx, setUiSfxEnabled } from './utils/sfx';
-import { describeWeatherCode } from './utils/weather';
+import { focusFirstTvElement, moveSpatialFocus } from './utils/tvDpadNav';
 import { BootSplashScreen } from './components/BootSplashScreen';
 import { ScreensaverOverlay } from './components/ScreensaverOverlay';
 import { VideoScreen } from './components/VideoScreen';
@@ -53,11 +55,10 @@ import { TvRadioView } from './components/TvRadioView';
 import { TvMusicView } from './components/TvMusicView';
 import { TvSportsView } from './components/TvSportsView';
 import { TvNewsView } from './components/TvNewsView';
-import { TvWeatherView, WeatherGlyph } from './components/TvWeatherView';
+import { TvWeatherView } from './components/TvWeatherView';
 import { TvStorageView } from './components/TvStorageView';
 import { TvSmartHomeView } from './components/TvSmartHomeView';
 import { TvSettingsView } from './components/TvSettingsView';
-import { TvBottomTicker } from './components/TvBottomTicker';
 import { FlixWhosWatchingModal } from './components/FlixWidgets';
 import {
   DEFAULT_FLIX_CONFIG,
@@ -184,28 +185,14 @@ const EQ_GAINS: Record<EqPresetName, [number, number, number]> = {
   Electronic: [5, 0, 5],
 };
 
-// Google TV 5-item Top Bar Navigation (clean single-line typography)
+// Minimalist 5-item Top Bar Navigation (clean single-line typography)
 const TOP_TABS: Array<{ id: TvSection; label: string; group?: TvSection[] }> = [
-  { id: 'home', label: 'Para você' },
-  { id: 'iptv', label: 'Ao vivo' },
-  { id: 'music', label: 'Biblioteca', group: ['music', 'radio', 'videos'] },
-  { id: 'sports', label: 'Esportes', group: ['sports', 'news', 'weather'] },
+  { id: 'home', label: 'Início' },
+  { id: 'iptv', label: 'Ao Vivo' },
+  { id: 'music', label: 'Mídia', group: ['music', 'radio', 'videos', 'sports', 'news', 'weather'] },
   { id: 'smarthome', label: 'Casa Smart' },
   { id: 'apps', label: 'Apps', group: ['apps', 'storage'] },
 ];
-
-const TvClock: React.FC = () => {
-  const [now, setNow] = useState(() => new Date());
-  useEffect(() => {
-    const id = window.setInterval(() => setNow(new Date()), 10_000);
-    return () => window.clearInterval(id);
-  }, []);
-  return (
-    <span className="text-base font-bold tabular-nums tracking-tight whitespace-nowrap shrink-0">
-      {now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
-    </span>
-  );
-};
 
 export function App() {
   // Persisted TV Launcher preferences
@@ -280,8 +267,27 @@ export function App() {
   const [screensaverActive, setScreensaverActive] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [defaultSetupOpen, setDefaultSetupOpen] = useState(false);
+  const [settingsInitialTab, setSettingsInitialTab] = useState<'flix-home' | 'updates'>('flix-home');
   const [toast, setToast] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
+
+  // Casa Smart (Tuya / Smart Life) shared state for Home ON/OFF toggle buttons
+  const [smartDevices, setSmartDevices] = useState<SmartDevice[]>([]);
+  const [smartBusyId, setSmartBusyId] = useState<string>('');
+  const [smartRefreshing, setSmartRefreshing] = useState<boolean>(false);
+  const [homeSmartPins, setHomeSmartPins] = useState<string[]>(() =>
+    readStored<string[]>('homeSmartPins', [])
+  );
+  const [homeSmartCustomized, setHomeSmartCustomized] = useState<boolean>(() =>
+    readStored<boolean>('homeSmartCustomized', false)
+  );
+
+  // Automatic Background Update Checker (every new version)
+  const [autoUpdateEnabled, setAutoUpdateEnabled] = useState<boolean>(() =>
+    readStored<boolean>('autoUpdateEnabled', true)
+  );
+  const [updateStatus, setUpdateStatus] = useState<AppUpdateStatus | null>(null);
+  const autoAppliedVersionRef = useRef<string>('');
 
   useEffect(() => {
     writeStored('flixConfig', flixConfig);
@@ -378,6 +384,143 @@ export function App() {
   useEffect(() => writeStored('screensaverViz', screensaverViz), [screensaverViz]);
   useEffect(() => writeStored('screensaverClock', screensaverClock), [screensaverClock]);
   useEffect(() => writeStored('adultUnlocked', adultUnlocked), [adultUnlocked]);
+  useEffect(() => writeStored('homeSmartPins', homeSmartPins), [homeSmartPins]);
+  useEffect(() => writeStored('homeSmartCustomized', homeSmartCustomized), [homeSmartCustomized]);
+  useEffect(() => writeStored('autoUpdateEnabled', autoUpdateEnabled), [autoUpdateEnabled]);
+
+  const fetchHomeSmartDevices = useCallback(async (runScan = false) => {
+    setSmartRefreshing(true);
+    try {
+      const resp = await fetch(runScan ? '/api/tuya/scan' : '/api/tuya/devices', {
+        method: runScan ? 'POST' : 'GET',
+      });
+      if (!resp.ok) return;
+      const data = (await resp.json()) as { devices?: SmartDevice[] };
+      if (Array.isArray(data.devices)) {
+        setSmartDevices(data.devices);
+      }
+    } catch {
+      // Smart Home optional until configured
+    } finally {
+      setSmartRefreshing(false);
+    }
+  }, []);
+
+  const handleToggleHomeSmartPin = useCallback(
+    (deviceId: string) => {
+      setHomeSmartPins((prev) => {
+        const baseline = homeSmartCustomized
+          ? prev
+          : smartDevices.slice(0, 4).map((d) => d.id);
+        const exists = baseline.includes(deviceId);
+        const next = exists
+          ? baseline.filter((id) => id !== deviceId)
+          : [...baseline, deviceId];
+        notify(
+          exists
+            ? 'Botão removido da tela inicial.'
+            : 'Botão Liga/Desliga fixado na tela inicial.'
+        );
+        return next;
+      });
+      setHomeSmartCustomized(true);
+    },
+    [homeSmartCustomized, smartDevices, notify]
+  );
+
+  const handleToggleHomeSmartDevice = useCallback(
+    async (dev: SmartDevice) => {
+      if (smartBusyId === dev.id || !dev.online) return;
+      const nextOn = !dev.isOn;
+      setSmartBusyId(dev.id);
+      try {
+        const resp = await fetch(`/api/tuya/devices/${encodeURIComponent(dev.id)}/commands`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            commands: [{ code: dev.powerDpCode, value: nextOn }],
+            ip: dev.ip,
+          }),
+        });
+        const data = (await resp.json()) as { success?: boolean; error?: string };
+        if (!resp.ok || !data.success) {
+          notify(data.error || `Falha ao acionar ${dev.name}.`);
+          return;
+        }
+        setSmartDevices((prev) =>
+          prev.map((item) => (item.id === dev.id ? { ...item, isOn: nextOn } : item))
+        );
+        playUiSfx('confirm');
+        notify(`${dev.name}: ${nextOn ? 'Ligado' : 'Desligado'}.`);
+      } catch {
+        notify(`Sem resposta ao controlar ${dev.name}.`);
+      } finally {
+        setSmartBusyId('');
+      }
+    },
+    [smartBusyId, notify]
+  );
+
+  const handleBulkHomeSmartOff = useCallback(async () => {
+    try {
+      const resp = await fetch('/api/tuya/devices/bulk-power', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ on: false }),
+      });
+      if (!resp.ok) return;
+      setSmartDevices((prev) => prev.map((d) => (d.online ? { ...d, isOn: false } : d)));
+      playUiSfx('confirm');
+      notify('Todos os dispositivos smart foram desligados.');
+    } catch {
+      notify('Falha ao desligar dispositivos smart.');
+    }
+  }, [notify]);
+
+  useEffect(() => {
+    void fetchHomeSmartDevices(false);
+  }, [fetchHomeSmartDevices]);
+
+  // Automatic Update Check on startup & every 15 minutes
+  useEffect(() => {
+    let cancelled = false;
+    const runCheck = async () => {
+      try {
+        const res = await fetch('/api/update/check');
+        if (!res.ok) return;
+        const data = (await res.json()) as AppUpdateStatus;
+        if (cancelled) return;
+        setUpdateStatus(data);
+        if (
+          data.updateAvailable &&
+          autoUpdateEnabled &&
+          autoAppliedVersionRef.current !== data.latestVersion
+        ) {
+          autoAppliedVersionRef.current = data.latestVersion;
+          try {
+            await fetch('/api/update/apply', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ force: false }),
+            });
+          } catch {
+            // keep notification even if apply fails transiently
+          }
+          if (!cancelled) {
+            notify(`Nova versão v${data.latestVersion} detectada e sincronizada automaticamente!`);
+          }
+        }
+      } catch {
+        // silent background check
+      }
+    };
+    void runCheck();
+    const timer = window.setInterval(() => void runCheck(), 15 * 60_000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [autoUpdateEnabled, notify]);
   useEffect(() => writeStored('pinnedApps', pinnedApps), [pinnedApps]);
   useEffect(() => writeStored('recentHistory', recentHistory), [recentHistory]);
   useEffect(() => writeStored('parentalPinHash', parentalPinHash), [parentalPinHash]);
@@ -935,22 +1078,23 @@ export function App() {
   const handleExportBackup = useCallback(() => {
     const payload = {
       app: 'KPlayer TV',
-      version: '0.0.1',
+      version: '0.0.2',
       exportedAt: new Date().toISOString(),
       themeIdx,
       favoriteTeam,
       pinnedApps,
       flixConfig,
+      homeSmartPins,
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `kplayer-tv-backup-v0.0.1.json`;
+    a.download = `kplayer-tv-backup-v0.0.2.json`;
     a.click();
     URL.revokeObjectURL(url);
     notify('Backup das configurações exportado (.json).');
-  }, [themeIdx, favoriteTeam, pinnedApps, flixConfig, notify]);
+  }, [themeIdx, favoriteTeam, pinnedApps, flixConfig, homeSmartPins, notify]);
 
   const handleImportBackup = useCallback(
     (rawJson: string) => {
@@ -960,6 +1104,7 @@ export function App() {
           favoriteTeam?: string;
           pinnedApps?: PinnedTvApp[];
           flixConfig?: Partial<FlixLauncherConfig>;
+          homeSmartPins?: string[];
         };
         if (typeof parsed.themeIdx === 'number') setThemeIdx(parsed.themeIdx);
         if (typeof parsed.favoriteTeam === 'string' && parsed.favoriteTeam.trim()) {
@@ -970,6 +1115,10 @@ export function App() {
         }
         if (parsed.flixConfig) {
           setFlixConfig(mergeFlixConfig(parsed.flixConfig));
+        }
+        if (Array.isArray(parsed.homeSmartPins)) {
+          setHomeSmartPins(parsed.homeSmartPins.filter((x): x is string => typeof x === 'string'));
+          setHomeSmartCustomized(true);
         }
         notify('Backup restaurado com sucesso!');
       } catch {
@@ -982,7 +1131,7 @@ export function App() {
   const handleResetFlixDefaults = useCallback(() => {
     setFlixConfig(DEFAULT_FLIX_CONFIG);
     setThemeIdx(FLIX_LOOK_SPECS[DEFAULT_FLIX_CONFIG.lookTheme].themeIndex);
-    notify('Configurações Flix restauradas para o padrão v0.0.1.');
+    notify('Configurações restauradas para o padrão v0.0.2.');
   }, [notify]);
 
   const handleAddProfile = useCallback(
@@ -1119,7 +1268,27 @@ export function App() {
         return;
       }
 
-      if (inInput) return;
+      if (inInput || tag === 'SELECT') return;
+
+      // Spatial 2D D-Pad / Arrow-Key button navigation
+      if (
+        e.key === 'ArrowUp' ||
+        e.key === 'ArrowDown' ||
+        e.key === 'ArrowLeft' ||
+        e.key === 'ArrowRight'
+      ) {
+        const dirMap = {
+          ArrowUp: 'up',
+          ArrowDown: 'down',
+          ArrowLeft: 'left',
+          ArrowRight: 'right',
+        } as const;
+        if (moveSpatialFocus(dirMap[e.key])) {
+          e.preventDefault();
+          playUiSfx('move');
+        }
+        return;
+      }
 
       if (e.key === 'Home') {
         e.preventDefault();
@@ -1154,6 +1323,15 @@ export function App() {
     section,
     toggleAudioPlayPause,
   ]);
+
+  // Autofocus primary TV button when entering Home so D-Pad works immediately
+  useEffect(() => {
+    if (showBoot || activeVideo || section !== 'home') return;
+    const t = window.setTimeout(() => {
+      focusFirstTvElement();
+    }, 60);
+    return () => window.clearTimeout(t);
+  }, [showBoot, activeVideo, section]);
 
   const nowPlayingTitle = activeRadio ? activeRadio.name : activeTrack?.title || '';
   const nowPlayingSubtitle = activeRadio
@@ -1239,57 +1417,26 @@ export function App() {
         onChange={handleVideoFilesSelected}
       />
 
-      {/* ANDROID SYSTEM STATUS BAR — Automatically removed when Default Launcher Mode is active */}
-      {!launcherModeActive && (
-        <div
-          className="relative z-30 h-7 px-6 lg:px-10 flex items-center justify-between gap-4 text-[11px] font-medium border-b shrink-0"
-          style={{
-            backgroundColor: '#050608',
-            color: '#a1a1aa',
-            borderColor: 'rgba(255, 255, 255, 0.08)',
-          }}
-        >
-          <div className="flex items-center gap-2 min-w-0 truncate">
-            <span className="text-zinc-300 font-semibold whitespace-nowrap">Android TV</span>
-            <span aria-hidden="true">·</span>
-            <span className="truncate">Barra de status do sistema (Modo Aplicativo)</span>
-          </div>
-          <div className="flex items-center gap-3 shrink-0">
-            <span className="hidden sm:inline-flex items-center gap-1 text-zinc-400">
-              <Wifi className="w-3 h-3" />
-              Conectado
-            </span>
-            <button
-              type="button"
-              onClick={() => handleToggleLauncherMode(true)}
-              className="font-semibold hover:underline whitespace-nowrap"
-              style={{ color: theme.accent }}
-            >
-              Ativar Modo Lançador (ocultar barra)
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* GOOGLE TV TOP NAVIGATION BAR */}
+      {/* MINIMALIST 3-ZONE TOP NAVIGATION BAR */}
       <header
-        className="relative z-20 h-16 px-6 lg:px-10 flex items-center justify-between gap-8 shrink-0 backdrop-blur-md"
+        className="relative z-20 h-16 px-6 lg:px-10 flex items-center justify-between gap-8 shrink-0 backdrop-blur-md border-b"
         style={{
-          backgroundColor: section === 'home' ? rgbToRgba(theme.bg, 0.56) : rgbToRgba(theme.bg, 0.88),
-          borderBottom: section === 'home' ? '1px solid transparent' : `1px solid ${themeHairline(theme)}`,
+          backgroundColor: rgbToRgba(theme.bg, 0.88),
+          borderColor: themeHairline(theme),
         }}
       >
         {/* Zone 1: Brand Wordmark */}
         <button
           type="button"
+          data-tv-focusable="true"
           onClick={() => navigateToSection('home')}
-          className="text-lg font-bold tracking-tight whitespace-nowrap shrink-0 hover:opacity-85 transition-opacity"
+          className="text-lg font-bold tracking-tight whitespace-nowrap shrink-0 hover:opacity-85 transition-opacity rounded-lg px-2 py-1"
           style={{ color: theme.text }}
         >
           KPlayer TV
         </button>
 
-        {/* Zone 2: Google TV Clean Single-Line Tabs */}
+        {/* Zone 2: 5 Clean Single-Line Navigation Links */}
         <nav className="flex items-center gap-7 overflow-x-auto no-scrollbar">
           {TOP_TABS.map((tab) => {
             const active = tab.group ? tab.group.includes(section) : section === tab.id;
@@ -1297,8 +1444,9 @@ export function App() {
               <button
                 key={tab.id}
                 type="button"
+                data-tv-focusable="true"
                 onClick={() => navigateToSection(tab.id)}
-                className="relative py-2 text-sm font-semibold whitespace-nowrap shrink-0 transition-colors hover:text-white"
+                className="relative py-2 px-1 text-sm font-semibold whitespace-nowrap shrink-0 transition-colors hover:text-white rounded-md"
                 style={{ color: active ? theme.text : theme.muted }}
               >
                 {tab.label}
@@ -1313,74 +1461,31 @@ export function App() {
           })}
         </nav>
 
-        {/* Zone 3: Minimal Google TV Utility Cluster */}
-        <div className="flex items-center gap-3 shrink-0">
+        {/* Zone 3: Single Primary Action */}
+        <div className="flex items-center shrink-0">
           <button
             type="button"
-            onClick={() => setSearchOpen(true)}
-            className="w-9 h-9 rounded-full hover:bg-white/14 flex items-center justify-center transition-colors shrink-0"
-            style={{ color: theme.text }}
-            title="Buscar na TV (/)"
-            aria-label="Buscar na TV"
-          >
-            <Search className="w-4 h-4" />
-          </button>
-
-          {weatherData && (
-            <button
-              type="button"
-              onClick={() => navigateToSection('weather')}
-              className="hidden sm:inline-flex items-center gap-1.5 text-sm font-medium whitespace-nowrap shrink-0 hover:opacity-80 transition-opacity"
-              style={{ color: theme.text }}
-              title="Previsão do tempo"
-            >
-              <WeatherGlyph
-                kind={
-                  describeWeatherCode(
-                    weatherData.current.weatherCode,
-                    weatherData.current.isDay
-                  ).icon
-                }
-                className="w-4 h-4"
-                color={theme.accent}
-              />
-              <span className="tabular-nums">{Math.round(weatherData.current.temp)}°</span>
-            </button>
-          )}
-
-          <span
-            className="hidden sm:inline-flex items-center shrink-0"
-            title={isOnline ? 'Conectado à rede' : 'Sem conexão de rede'}
-            style={{ color: isOnline ? theme.muted : '#ef4444' }}
-          >
-            {isOnline ? <Wifi className="w-4 h-4" /> : <WifiOff className="w-4 h-4" />}
-          </span>
-
-          <TvClock />
-
-          <button
-            type="button"
-            onClick={() => setScreensaverActive(true)}
-            className="hidden md:inline-flex w-9 h-9 rounded-full hover:bg-white/14 items-center justify-center transition-colors shrink-0"
-            style={{ color: theme.muted }}
-            title="Modo Ambiente TV (S)"
-            aria-label="Modo Ambiente"
-          >
-            <Monitor className="w-4 h-4" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => navigateToSection('settings')}
-            className="w-9 h-9 rounded-full flex items-center justify-center transition-colors shrink-0"
-            style={{
-              backgroundColor: section === 'settings' ? '#F1F3F4' : 'rgba(255,255,255,0.10)',
-              color: section === 'settings' ? '#0E1014' : theme.text,
+            data-tv-focusable="true"
+            onClick={() => {
+              setSettingsInitialTab(updateStatus?.updateAvailable ? 'updates' : 'flix-home');
+              navigateToSection('settings');
             }}
-            title="Ajustes"
-            aria-label="Ajustes"
+            className="tv-focus-btn inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0"
+            style={{
+              backgroundColor:
+                section === 'settings' || updateStatus?.updateAvailable
+                  ? theme.accent
+                  : rgbToRgba(theme.text, 0.1),
+              color:
+                section === 'settings' || updateStatus?.updateAvailable
+                  ? theme.isLight
+                    ? '#ffffff'
+                    : '#080a0c'
+                  : theme.text,
+            }}
           >
             <Settings className="w-4 h-4" />
+            {updateStatus?.updateAvailable ? `Atualizar v${updateStatus.latestVersion}` : 'Ajustes'}
           </button>
         </div>
       </header>
@@ -1451,6 +1556,20 @@ export function App() {
             activeRadio={activeRadio}
             isAudioPlaying={isAudioPlaying}
             launcherModeActive={launcherModeActive}
+            smartDevices={smartDevices}
+            smartBusyId={smartBusyId}
+            smartRefreshing={smartRefreshing}
+            homeSmartPins={homeSmartPins}
+            homeSmartCustomized={homeSmartCustomized}
+            updateStatus={updateStatus}
+            onToggleSmartDevice={(dev) => void handleToggleHomeSmartDevice(dev)}
+            onBulkSmartOff={() => void handleBulkHomeSmartOff()}
+            onRefreshSmartDevices={() => void fetchHomeSmartDevices(true)}
+            onToggleHomeSmartPin={handleToggleHomeSmartPin}
+            onOpenUpdates={() => {
+              setSettingsInitialTab('updates');
+              navigateToSection('settings');
+            }}
             onUpdateFlixConfig={updateFlixConfig}
             onOpenProfiles={() => setProfilesOpen(true)}
             onOpenSceneryMode={() => setScreensaverActive(true)}
@@ -1755,7 +1874,19 @@ export function App() {
           />
         )}
 
-        {section === 'smarthome' && <TvSmartHomeView theme={theme} notify={notify} />}
+        {section === 'smarthome' && (
+          <TvSmartHomeView
+            theme={theme}
+            notify={notify}
+            homePinnedIds={
+              homeSmartCustomized
+                ? homeSmartPins
+                : smartDevices.slice(0, 4).map((d) => d.id)
+            }
+            onToggleHomePin={handleToggleHomeSmartPin}
+            onDevicesChange={setSmartDevices}
+          />
+        )}
 
         {section === 'settings' && (
           <TvSettingsView
@@ -1800,6 +1931,16 @@ export function App() {
             onToggleLauncherMode={handleToggleLauncherMode}
             onToggleFullscreen={toggleFullscreen}
             onOpenDefaultSetup={() => setDefaultSetupOpen(true)}
+            initialTab={settingsInitialTab}
+            autoUpdateEnabled={autoUpdateEnabled}
+            onToggleAutoUpdate={(enabled) => {
+              setAutoUpdateEnabled(enabled);
+              notify(
+                enabled
+                  ? 'Atualização automática ativada para cada nova versão.'
+                  : 'Atualização automática desativada.'
+              );
+            }}
             notify={notify}
           />
         )}
@@ -1889,23 +2030,7 @@ export function App() {
         </div>
       )}
 
-      {/* Broadcast News-Channel Style Bottom Ticker */}
-      {!activeVideo && !screensaverActive && (
-        <TvBottomTicker
-          theme={theme}
-          weatherData={weatherData}
-          headlines={headlines}
-          matches={matches}
-          favoriteTeam={favoriteTeam}
-          quickChannels={quickChannels}
-          activeRadio={activeRadio}
-          activeTrack={activeTrack}
-          isAudioPlaying={isAudioPlaying}
-          onNavigate={handleLauncherNavigate}
-          onOpenMatch={handleOpenMatchStats}
-          onPlayChannel={(ch) => handlePlayIptvChannel(ch, 'Canais ao Vivo', quickChannels)}
-        />
-      )}
+      {/* Minimalist layout: bottom broadcast ticker intentionally omitted */}
 
       {/* Global TV Spotlight Search */}
       {searchOpen && (
