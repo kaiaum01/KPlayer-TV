@@ -54,14 +54,56 @@ object NetworkRepository {
         val programsById: Map<String, List<EpgProgram>>,
     )
 
+    private data class SaimoFeaturedEntry(
+        val kind: String, // "f" | "s"
+        val title: String,
+        val letter: String,
+        val year: String,
+        val logo: String,
+        val shelf: String,
+    )
+
+    private data class SaimoCategoryEntry(
+        val kind: String,
+        val title: String,
+        val cats: List<String>,
+    )
+
+    private data class SaimoGenreEntry(
+        val kind: String,
+        val title: String,
+        val gens: List<String>,
+    )
+
+    private data class SaimoMovieRow(
+        val title: String,
+        val url: String,
+    )
+
+    private data class SaimoSeriesRow(
+        val title: String,
+        val year: String,
+        val shard: String,
+    )
+
     private data class SaimoVodMeta(
         val fetchedAt: Long,
         val bases: Map<String, String>,
         val movieCounts: Map<String, Int>,
         val seriesCounts: Map<String, Int>,
+        val featured: List<SaimoFeaturedEntry>,
+        val categories: List<SaimoCategoryEntry>,
+        val genres: List<SaimoGenreEntry>,
         val posterByMovie: Map<String, String>,
         val yearByMovie: Map<String, String>,
         val posterBySeries: Map<String, String>,
+    )
+
+    private val saimoCatLabels = mapOf(
+        "anime" to "Animes",
+        "dorama" to "Doramas",
+        "kids" to "Infantil",
+        "novela" to "Novelas",
     )
 
     @Volatile
@@ -72,6 +114,9 @@ object NetworkRepository {
 
     @Volatile
     private var cachedVodMeta: SaimoVodMeta? = null
+
+    private val cachedMovieLetters = java.util.concurrent.ConcurrentHashMap<String, List<SaimoMovieRow>>()
+    private val cachedSeriesLetters = java.util.concurrent.ConcurrentHashMap<String, List<SaimoSeriesRow>>()
 
     private fun fetchText(url: String, referer: String? = null): String? {
         val builder = Request.Builder()
@@ -381,13 +426,71 @@ object NetworkRepository {
         }.firstOrNull().orEmpty()
     }
 
+    private fun saimoNormTitle(raw: String): String {
+        val nfd = java.text.Normalizer.normalize(raw, java.text.Normalizer.Form.NFD)
+        return nfd.replace(Regex("[\\u0300-\\u036f]"), "")
+            .lowercase(Locale.ROOT)
+            .replace(Regex("[^a-z0-9]+"), "")
+    }
+
+    private fun saimoLetterForTitle(title: String): String {
+        val nfd = java.text.Normalizer.normalize(title.trim(), java.text.Normalizer.Form.NFD)
+            .replace(Regex("[\\u0300-\\u036f]"), "")
+            .uppercase(Locale.ROOT)
+        val first = nfd.firstOrNull { it.isLetterOrDigit() } ?: return "#"
+        return if (first in 'A'..'Z') first.toString() else "#"
+    }
+
+    private fun loadSaimoMovieLetterRows(letter: String, bases: Map<String, String>, force: Boolean = false): List<SaimoMovieRow> {
+        val key = letter.trim().uppercase(Locale.ROOT).ifBlank { "#" }
+        if (!force) cachedMovieLetters[key]?.let { return it }
+        val raw = fetchText("$FILMES_BASE/filmes-${saimoLetterSlug(key)}.txt", "$FILMES_BASE/") ?: return emptyList()
+        val rows = mutableListOf<SaimoMovieRow>()
+        raw.lineSequence().forEach { line ->
+            val cols = line.trimEnd('\r').split('\t')
+            if (cols.size < 2) return@forEach
+            val title = cols[0].trim()
+            val url = resolveBestSaimoMovieUrl(cols.drop(1), bases)
+            if (title.isNotBlank() && url.isNotBlank()) {
+                rows.add(SaimoMovieRow(title = title, url = url))
+            }
+        }
+        cachedMovieLetters[key] = rows
+        return rows
+    }
+
+    private fun loadSaimoSeriesLetterRows(letter: String, force: Boolean = false): List<SaimoSeriesRow> {
+        val key = letter.trim().uppercase(Locale.ROOT).ifBlank { "#" }
+        if (!force) cachedSeriesLetters[key]?.let { return it }
+        val raw = fetchText("$FILMES_BASE/series-${saimoLetterSlug(key)}.txt", "$FILMES_BASE/") ?: return emptyList()
+        val rows = mutableListOf<SaimoSeriesRow>()
+        raw.lineSequence().forEach { line ->
+            val cols = line.trimEnd('\r').split('\t')
+            if (cols.size < 3) return@forEach
+            val title = cols[0].trim()
+            val year = cols[1].trim()
+            val shard = cols[2].trim()
+            if (title.isNotBlank() && shard.isNotBlank()) {
+                rows.add(SaimoSeriesRow(title = title, year = year, shard = shard))
+            }
+        }
+        cachedSeriesLetters[key] = rows
+        return rows
+    }
+
     private fun loadSaimoVodMeta(forceRefresh: Boolean = false): SaimoVodMeta? {
         val existing = cachedVodMeta
         if (!forceRefresh && existing != null && System.currentTimeMillis() - existing.fetchedAt < 45L * 60_000L) {
             return existing
         }
+        if (forceRefresh) {
+            cachedMovieLetters.clear()
+            cachedSeriesLetters.clear()
+        }
         val indiceText = fetchText("$FILMES_BASE/indice.txt", "$FILMES_BASE/") ?: return existing
         val destaquesText = fetchText("$FILMES_BASE/destaques.txt", "$FILMES_BASE/").orEmpty()
+        val categoriasText = fetchText("$FILMES_BASE/categorias.txt", "$FILMES_BASE/").orEmpty()
+        val generosText = fetchText("$FILMES_BASE/generos.txt", "$FILMES_BASE/").orEmpty()
 
         val bases = mutableMapOf<String, String>()
         val movieCounts = linkedMapOf<String, Int>()
@@ -413,6 +516,8 @@ object NetworkRepository {
         }
 
         var capaBase = "https://image.tmdb.org/t/p/w342"
+        var shelf = "Em alta"
+        val featured = mutableListOf<SaimoFeaturedEntry>()
         val posterByMovie = mutableMapOf<String, String>()
         val yearByMovie = mutableMapOf<String, String>()
         val posterBySeries = mutableMapOf<String, String>()
@@ -425,12 +530,20 @@ object NetworkRepository {
                 return@forEach
             }
             val cols = raw.trimEnd('\r').split('\t')
+            if (cols.size >= 2 && cols[0] == "fila") {
+                shelf = cols[1].trim().ifBlank { "Destaques" }
+                return@forEach
+            }
             if (cols.size >= 3 && (cols[0] == "f" || cols[0] == "s")) {
-                val titleKey = cols[1].trim().lowercase(Locale.ROOT)
+                val kind = cols[0]
+                val title = cols[1].trim()
+                val letter = cols[2].trim().uppercase(Locale.ROOT).ifBlank { "#" }
                 val year = cols.getOrNull(3)?.trim().orEmpty()
                 val posterRaw = cols.getOrNull(4)?.trim().orEmpty()
                 val poster = if (posterRaw.startsWith("/")) capaBase + posterRaw else posterRaw
-                if (cols[0] == "f") {
+                featured.add(SaimoFeaturedEntry(kind, title, letter, year, poster, shelf))
+                val titleKey = title.lowercase(Locale.ROOT)
+                if (kind == "f") {
                     if (poster.isNotBlank()) posterByMovie[titleKey] = poster
                     if (year.isNotBlank()) yearByMovie[titleKey] = year
                 } else if (poster.isNotBlank()) {
@@ -439,11 +552,34 @@ object NetworkRepository {
             }
         }
 
+        val categories = mutableListOf<SaimoCategoryEntry>()
+        categoriasText.lineSequence().forEach { raw ->
+            if (raw.isBlank() || raw.startsWith("#")) return@forEach
+            val cols = raw.trimEnd('\r').split('\t')
+            if (cols.size >= 3 && (cols[0] == "f" || cols[0] == "s")) {
+                val cats = cols[2].split(',').map { it.trim().lowercase(Locale.ROOT) }.filter { it.isNotBlank() }
+                if (cats.isNotEmpty()) categories.add(SaimoCategoryEntry(cols[0], cols[1].trim(), cats))
+            }
+        }
+
+        val genres = mutableListOf<SaimoGenreEntry>()
+        generosText.lineSequence().forEach { raw ->
+            if (raw.isBlank() || raw.startsWith("#")) return@forEach
+            val cols = raw.trimEnd('\r').split('\t')
+            if (cols.size >= 3 && (cols[0] == "f" || cols[0] == "s")) {
+                val gens = cols[2].split(',').map { it.trim() }.filter { it.isNotBlank() }
+                if (gens.isNotEmpty()) genres.add(SaimoGenreEntry(cols[0], cols[1].trim(), gens))
+            }
+        }
+
         val built = SaimoVodMeta(
             fetchedAt = System.currentTimeMillis(),
             bases = bases,
             movieCounts = movieCounts,
             seriesCounts = seriesCounts,
+            featured = featured,
+            categories = categories,
+            genres = genres,
             posterByMovie = posterByMovie,
             yearByMovie = yearByMovie,
             posterBySeries = posterBySeries,
@@ -519,24 +655,64 @@ object NetworkRepository {
                 cats
             }
 
-            IptvSource.FILMES -> {
+            IptvSource.FILMES, IptvSource.SERIES -> {
                 val meta = loadSaimoVodMeta(forceRefresh)
-                val letters = listOf("#") + ('A'..'Z').map { it.toString() }
-                letters.mapNotNull { l ->
-                    val cnt = meta?.movieCounts?.get(l) ?: 0
-                    if (meta != null && cnt == 0) null
-                    else IptvCategory("letter:$l", "Filmes — $l", cnt)
-                }
-            }
+                val kind = if (source == IptvSource.FILMES) "f" else "s"
+                val prefix = if (source == IptvSource.FILMES) "Filmes" else "Séries"
+                val cats = mutableListOf<IptvCategory>()
 
-            IptvSource.SERIES -> {
-                val meta = loadSaimoVodMeta(forceRefresh)
-                val letters = listOf("#") + ('A'..'Z').map { it.toString() }
-                letters.mapNotNull { l ->
-                    val cnt = meta?.seriesCounts?.get(l) ?: 0
-                    if (meta != null && cnt == 0) null
-                    else IptvCategory("series:$l", "Séries — $l", cnt)
+                if (meta != null) {
+                    // 1) Destaques shelves (Em alta, Lançamentos, etc.)
+                    val shelfCounts = linkedMapOf<String, Int>()
+                    meta.featured.forEach { d ->
+                        if (d.kind == kind) shelfCounts[d.shelf] = (shelfCounts[d.shelf] ?: 0) + 1
+                    }
+                    shelfCounts.forEach { (sh, cnt) ->
+                        cats.add(IptvCategory("shelf:$sh", sh, cnt))
+                    }
+
+                    // 2) Special categories (Animes, Doramas, Infantil, Novelas)
+                    val catCounts = mutableMapOf<String, Int>()
+                    meta.categories.forEach { row ->
+                        if (row.kind == kind) {
+                            row.cats.forEach { c -> catCounts[c] = (catCounts[c] ?: 0) + 1 }
+                        }
+                    }
+                    listOf("anime", "dorama", "kids", "novela").forEach { slug ->
+                        val cnt = catCounts[slug] ?: 0
+                        if (cnt > 0) {
+                            cats.add(IptvCategory("cat:$slug", saimoCatLabels[slug] ?: slug, cnt))
+                        }
+                    }
+
+                    // 3) TMDB Genres sorted by count desc
+                    val genCounts = mutableMapOf<String, Int>()
+                    meta.genres.forEach { row ->
+                        if (row.kind == kind) {
+                            row.gens.forEach { g -> genCounts[g] = (genCounts[g] ?: 0) + 1 }
+                        }
+                    }
+                    genCounts.entries
+                        .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key })
+                        .forEach { (g, cnt) ->
+                            cats.add(IptvCategory("gen:$g", g, cnt))
+                        }
                 }
+
+                // 4) Full A-Z catalog fallback
+                val letters = listOf("#") + ('A'..'Z').map { it.toString() }
+                letters.forEach { l ->
+                    val cnt = if (source == IptvSource.FILMES) {
+                        meta?.movieCounts?.get(l) ?: 0
+                    } else {
+                        meta?.seriesCounts?.get(l) ?: 0
+                    }
+                    if (meta == null || cnt > 0) {
+                        val idPrefix = if (source == IptvSource.FILMES) "az:" else "az:"
+                        cats.add(IptvCategory("$idPrefix$l", "$prefix • $l", cnt))
+                    }
+                }
+                cats
             }
 
             IptvSource.USUARIO -> {
@@ -565,65 +741,175 @@ object NetworkRepository {
             }
 
             IptvSource.FILMES -> {
-                val letter = categoryId.substringAfter(':').ifBlank { "A" }.uppercase(Locale.ROOT)
                 val meta = loadSaimoVodMeta(false) ?: return@withContext emptyList()
-                val raw = fetchText("$FILMES_BASE/filmes-${saimoLetterSlug(letter)}.txt", "$FILMES_BASE/")
-                    ?: return@withContext emptyList()
-                val out = mutableListOf<IptvChannel>()
-                var idx = 0
-                raw.lineSequence().forEach { line ->
-                    val cols = line.trimEnd('\r').split('\t')
-                    if (cols.size < 2) return@forEach
-                    val title = cols[0].trim()
-                    val url = resolveBestSaimoMovieUrl(cols.drop(1), meta.bases)
-                    if (title.isBlank() || url.isBlank()) return@forEach
-                    val tl = title.lowercase(Locale.ROOT)
-                    idx++
-                    out.add(
-                        IptvChannel(
-                            id = "movie-$letter-$idx-${title.hashCode()}",
-                            name = title,
-                            url = url,
-                            group = "Filmes — $letter",
-                            logo = meta.posterByMovie[tl].orEmpty(),
-                            mediaType = "movie",
-                            year = meta.yearByMovie[tl].orEmpty(),
-                        ),
-                    )
+                when {
+                    categoryId.startsWith("shelf:") -> {
+                        val shelf = categoryId.removePrefix("shelf:")
+                        val wanted = meta.featured.filter { it.kind == "f" && it.shelf == shelf }
+                        val byExact = mutableMapOf<String, SaimoMovieRow>()
+                        val byNorm = mutableMapOf<String, SaimoMovieRow>()
+                        wanted.map { it.letter }.distinct().forEach { ltr ->
+                            loadSaimoMovieLetterRows(ltr, meta.bases).forEach { row ->
+                                byExact["$ltr:${row.title.lowercase(Locale.ROOT)}"] = row
+                                byNorm.putIfAbsent("$ltr:${saimoNormTitle(row.title)}", row)
+                            }
+                        }
+                        val out = mutableListOf<IptvChannel>()
+                        wanted.forEachIndexed { idx, d ->
+                            val hit = byExact["${d.letter}:${d.title.lowercase(Locale.ROOT)}"]
+                                ?: byNorm["${d.letter}:${saimoNormTitle(d.title)}"]
+                                ?: return@forEachIndexed
+                            out.add(
+                                IptvChannel(
+                                    id = "movie-shelf-$idx-${d.title.hashCode()}",
+                                    name = d.title,
+                                    url = hit.url,
+                                    group = shelf,
+                                    logo = d.logo.ifBlank { meta.posterByMovie[d.title.lowercase(Locale.ROOT)].orEmpty() },
+                                    mediaType = "movie",
+                                    year = d.year.ifBlank { meta.yearByMovie[d.title.lowercase(Locale.ROOT)].orEmpty() },
+                                ),
+                            )
+                        }
+                        out
+                    }
+
+                    categoryId.startsWith("cat:") || categoryId.startsWith("gen:") -> {
+                        val isCat = categoryId.startsWith("cat:")
+                        val target = if (isCat) categoryId.removePrefix("cat:").lowercase(Locale.ROOT) else categoryId.removePrefix("gen:")
+                        val grpLabel = if (isCat) (saimoCatLabels[target] ?: target) else target
+                        val titles = if (isCat) {
+                            meta.categories.filter { it.kind == "f" && target in it.cats }.map { it.title }
+                        } else {
+                            meta.genres.filter { it.kind == "f" && target in it.gens }.map { it.title }
+                        }
+                        val byLetterExact = mutableMapOf<String, MutableSet<String>>()
+                        val byLetterNorm = mutableMapOf<String, MutableSet<String>>()
+                        titles.forEach { t ->
+                            val ltr = saimoLetterForTitle(t)
+                            byLetterExact.getOrPut(ltr) { mutableSetOf() }.add(t.lowercase(Locale.ROOT))
+                            byLetterNorm.getOrPut(ltr) { mutableSetOf() }.add(saimoNormTitle(t))
+                        }
+                        val out = mutableListOf<IptvChannel>()
+                        var idx = 0
+                        byLetterExact.keys.forEach { ltr ->
+                            val ex = byLetterExact[ltr].orEmpty()
+                            val nm = byLetterNorm[ltr].orEmpty()
+                            loadSaimoMovieLetterRows(ltr, meta.bases).forEach { row ->
+                                val tl = row.title.lowercase(Locale.ROOT)
+                                if (tl in ex || saimoNormTitle(row.title) in nm) {
+                                    idx++
+                                    out.add(
+                                        IptvChannel(
+                                            id = "movie-cat-$idx-${row.title.hashCode()}",
+                                            name = row.title,
+                                            url = row.url,
+                                            group = grpLabel,
+                                            logo = meta.posterByMovie[tl].orEmpty(),
+                                            mediaType = "movie",
+                                            year = meta.yearByMovie[tl].orEmpty(),
+                                        ),
+                                    )
+                                }
+                            }
+                        }
+                        out.sortedBy { it.name.lowercase(Locale.ROOT) }
+                    }
+
+                    else -> {
+                        val letter = categoryId.substringAfter(':').ifBlank { "A" }.uppercase(Locale.ROOT)
+                        loadSaimoMovieLetterRows(letter, meta.bases).mapIndexed { idx, row ->
+                            val tl = row.title.lowercase(Locale.ROOT)
+                            IptvChannel(
+                                id = "movie-$letter-$idx-${row.title.hashCode()}",
+                                name = row.title,
+                                url = row.url,
+                                group = "Filmes • $letter",
+                                logo = meta.posterByMovie[tl].orEmpty(),
+                                mediaType = "movie",
+                                year = meta.yearByMovie[tl].orEmpty(),
+                            )
+                        }
+                    }
                 }
-                out
             }
 
             IptvSource.SERIES -> {
-                val letter = categoryId.removePrefix("series:").ifBlank { "A" }.uppercase(Locale.ROOT)
                 val meta = loadSaimoVodMeta(false) ?: return@withContext emptyList()
-                val raw = fetchText("$FILMES_BASE/series-${saimoLetterSlug(letter)}.txt", "$FILMES_BASE/")
-                    ?: return@withContext emptyList()
-                val out = mutableListOf<IptvChannel>()
-                var idx = 0
-                raw.lineSequence().forEach { line ->
-                    val cols = line.trimEnd('\r').split('\t')
-                    if (cols.size < 3) return@forEach
-                    val title = cols[0].trim()
-                    val year = cols[1].trim()
-                    val shard = cols[2].trim()
-                    if (title.isBlank() || shard.isBlank()) return@forEach
-                    // Resolve first playable episode URL lazily from shard cache when possible
-                    val tl = title.lowercase(Locale.ROOT)
-                    idx++
-                    out.add(
-                        IptvChannel(
-                            id = "series:$letter:$shard:$idx",
-                            name = title,
-                            url = "$FILMES_BASE/series-${saimoLetterSlug(letter)}-$shard.txt",
-                            group = "Séries — $letter",
-                            logo = meta.posterBySeries[tl].orEmpty(),
-                            mediaType = "series",
-                            year = year,
-                        ),
+                fun toSeriesChannel(row: SaimoSeriesRow, letter: String, grp: String, idx: Int, posterOverride: String = ""): IptvChannel {
+                    val tl = row.title.lowercase(Locale.ROOT)
+                    return IptvChannel(
+                        id = "series:$letter:${row.shard}:$idx",
+                        name = row.title,
+                        url = "$FILMES_BASE/series-${saimoLetterSlug(letter)}-${row.shard}.txt",
+                        group = grp,
+                        logo = posterOverride.ifBlank { meta.posterBySeries[tl].orEmpty() },
+                        mediaType = "series",
+                        year = row.year,
                     )
                 }
-                out
+
+                when {
+                    categoryId.startsWith("shelf:") -> {
+                        val shelf = categoryId.removePrefix("shelf:")
+                        val wanted = meta.featured.filter { it.kind == "s" && it.shelf == shelf }
+                        val byExact = mutableMapOf<String, SaimoSeriesRow>()
+                        val byNorm = mutableMapOf<String, SaimoSeriesRow>()
+                        wanted.map { it.letter }.distinct().forEach { ltr ->
+                            loadSaimoSeriesLetterRows(ltr).forEach { row ->
+                                byExact["$ltr:${row.title.lowercase(Locale.ROOT)}"] = row
+                                byNorm.putIfAbsent("$ltr:${saimoNormTitle(row.title)}", row)
+                            }
+                        }
+                        val out = mutableListOf<IptvChannel>()
+                        wanted.forEachIndexed { idx, d ->
+                            val hit = byExact["${d.letter}:${d.title.lowercase(Locale.ROOT)}"]
+                                ?: byNorm["${d.letter}:${saimoNormTitle(d.title)}"]
+                                ?: return@forEachIndexed
+                            out.add(toSeriesChannel(hit, d.letter, shelf, idx, d.logo))
+                        }
+                        out
+                    }
+
+                    categoryId.startsWith("cat:") || categoryId.startsWith("gen:") -> {
+                        val isCat = categoryId.startsWith("cat:")
+                        val target = if (isCat) categoryId.removePrefix("cat:").lowercase(Locale.ROOT) else categoryId.removePrefix("gen:")
+                        val grpLabel = if (isCat) (saimoCatLabels[target] ?: target) else target
+                        val titles = if (isCat) {
+                            meta.categories.filter { it.kind == "s" && target in it.cats }.map { it.title }
+                        } else {
+                            meta.genres.filter { it.kind == "s" && target in it.gens }.map { it.title }
+                        }
+                        val byLetterExact = mutableMapOf<String, MutableSet<String>>()
+                        val byLetterNorm = mutableMapOf<String, MutableSet<String>>()
+                        titles.forEach { t ->
+                            val ltr = saimoLetterForTitle(t)
+                            byLetterExact.getOrPut(ltr) { mutableSetOf() }.add(t.lowercase(Locale.ROOT))
+                            byLetterNorm.getOrPut(ltr) { mutableSetOf() }.add(saimoNormTitle(t))
+                        }
+                        val out = mutableListOf<IptvChannel>()
+                        var idx = 0
+                        byLetterExact.keys.forEach { ltr ->
+                            val ex = byLetterExact[ltr].orEmpty()
+                            val nm = byLetterNorm[ltr].orEmpty()
+                            loadSaimoSeriesLetterRows(ltr).forEach { row ->
+                                val tl = row.title.lowercase(Locale.ROOT)
+                                if (tl in ex || saimoNormTitle(row.title) in nm) {
+                                    idx++
+                                    out.add(toSeriesChannel(row, ltr, grpLabel, idx))
+                                }
+                            }
+                        }
+                        out.sortedBy { it.name.lowercase(Locale.ROOT) }
+                    }
+
+                    else -> {
+                        val letter = categoryId.substringAfter(':').ifBlank { "A" }.uppercase(Locale.ROOT)
+                        loadSaimoSeriesLetterRows(letter).mapIndexed { idx, row ->
+                            toSeriesChannel(row, letter, "Séries • $letter", idx)
+                        }
+                    }
+                }
             }
 
             IptvSource.USUARIO -> {

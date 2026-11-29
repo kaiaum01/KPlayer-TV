@@ -311,6 +311,7 @@ class MainActivity : ComponentActivity() {
                 mutableIntStateOf(prefs.getInt("wallpaper_index", 0).coerceIn(0, TV_WALLPAPERS.lastIndex))
             }
             var currentTab by remember { mutableStateOf(AndroidTab.HOME) }
+            var iptvFullscreen by remember { mutableStateOf(false) }
             var showNowPlaying by remember { mutableStateOf(false) }
             var showSettings by remember { mutableStateOf(false) }
             var showGlobalSearch by remember { mutableStateOf(false) }
@@ -407,7 +408,12 @@ class MainActivity : ComponentActivity() {
                 prefs.edit().putString("recent_history_json", serializeRecentHistory(updated)).apply()
             }
 
-            fun playIptvAndRecord(ch: IptvChannel, pool: List<IptvChannel> = iptvItems.ifEmpty { quickIptvChannels }) {
+            fun playIptvAndRecord(
+                ch: IptvChannel,
+                pool: List<IptvChannel> = iptvItems.ifEmpty { quickIptvChannels },
+                openFullscreen: Boolean = true,
+            ) {
+                iptvFullscreen = openFullscreen
                 scope.launch {
                     val resolved = NetworkRepository.resolvePlayableChannelUrl(ch)
                     engine.playIptv(resolved, pool)
@@ -632,7 +638,15 @@ class MainActivity : ComponentActivity() {
             ) {
                 when {
                     showAmbientScenery -> showAmbientScenery = false
-                    playback.activeVideo != null || playback.activeIptv != null -> engine.clearVideoOverlay()
+                    playback.activeVideo != null -> engine.clearVideoOverlay()
+                    playback.activeIptv != null && iptvFullscreen -> {
+                        if (currentTab == AndroidTab.IPTV) {
+                            iptvFullscreen = false
+                        } else {
+                            engine.clearVideoOverlay()
+                        }
+                    }
+                    playback.activeIptv != null -> engine.clearVideoOverlay()
                     showGlobalSearch -> showGlobalSearch = false
                     showSettings -> showSettings = false
                     showNowPlaying -> showNowPlaying = false
@@ -674,12 +688,12 @@ class MainActivity : ComponentActivity() {
                     iptvLoading = true
                     val cats = NetworkRepository.fetchIptvCategories(src, userIptvPlaylists, refresh)
                     iptvCategories = cats
-                    if (src == IptvSource.CANAIS && cats.isNotEmpty()) {
-                        val allCat = cats.first()
-                        iptvSelectedCat = allCat
-                        val loaded = NetworkRepository.fetchIptvItems(src, allCat.id, userIptvPlaylists)
+                    if (cats.isNotEmpty()) {
+                        val firstCat = cats.first()
+                        iptvSelectedCat = firstCat
+                        val loaded = NetworkRepository.fetchIptvItems(src, firstCat.id, userIptvPlaylists)
                         iptvItems = loaded
-                        if (loaded.isNotEmpty()) {
+                        if (src == IptvSource.CANAIS && loaded.isNotEmpty()) {
                             quickIptvChannels = loaded.take(30)
                         }
                     }
@@ -902,7 +916,7 @@ class MainActivity : ComponentActivity() {
                             )
                         }
 
-                        playback.activeIptv != null -> {
+                        playback.activeIptv != null && (iptvFullscreen || currentTab != AndroidTab.IPTV) -> {
                             VideoAndIptvPlayerOverlay(
                                 palette = palette,
                                 title = playback.activeIptv?.name ?: "IPTV",
@@ -928,9 +942,15 @@ class MainActivity : ComponentActivity() {
                                     }
                                 },
                                 onSelectChannel = { ch ->
-                                    playIptvAndRecord(ch, playback.iptvQueue.ifEmpty { quickIptvChannels })
+                                    playIptvAndRecord(ch, playback.iptvQueue.ifEmpty { quickIptvChannels }, openFullscreen = true)
                                 },
-                                onClose = { engine.clearVideoOverlay() },
+                                onClose = {
+                                    if (currentTab == AndroidTab.IPTV) {
+                                        iptvFullscreen = false
+                                    } else {
+                                        engine.clearVideoOverlay()
+                                    }
+                                },
                             )
                         }
 
@@ -1226,6 +1246,9 @@ class MainActivity : ComponentActivity() {
                                             gridColumns = gridColumns,
                                             bottomInsetDp = 96,
                                             privateListLocked = parentalPinHash.isNotBlank() && !privateListUnlocked,
+                                            exoPlayer = engine.exoPlayer,
+                                            activeChannel = playback.activeIptv,
+                                            playerErrorMessage = playback.errorMessage,
                                             onUnlockPrivateList = { attempt ->
                                                 val ok = hashPin(attempt) == parentalPinHash
                                                 if (ok) privateListUnlocked = true
@@ -1244,7 +1267,19 @@ class MainActivity : ComponentActivity() {
                                                 iptvSelectedCat = null
                                                 iptvItems = emptyList()
                                             },
-                                            onPlayChannel = { ch -> playIptvAndRecord(ch, iptvItems) },
+                                            onPlayChannel = { ch ->
+                                                playIptvAndRecord(ch, iptvItems, openFullscreen = false)
+                                            },
+                                            onExpandFullscreen = { ch ->
+                                                val alreadyActive = playback.activeIptv?.id == ch.id ||
+                                                    (playback.activeIptv?.name == ch.name && playback.activeIptv?.url == ch.url)
+                                                if (alreadyActive) {
+                                                    iptvFullscreen = true
+                                                } else {
+                                                    playIptvAndRecord(ch, iptvItems, openFullscreen = true)
+                                                }
+                                            },
+                                            onReconnect = { engine.reconnectActiveIptv() },
                                             onAddUserUrl = { url ->
                                                 scope.launch {
                                                     iptvLoading = true

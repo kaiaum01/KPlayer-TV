@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -25,6 +26,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -35,9 +37,11 @@ import androidx.compose.material.icons.automirrored.rounded.List
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AspectRatio
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
@@ -1573,6 +1577,7 @@ fun VideoAndIptvPlayerOverlay(
     }
 }
 
+@OptIn(UnstableApi::class)
 @Composable
 fun IptvPortraitScreen(
     palette: KPlayerThemePalette,
@@ -1584,55 +1589,147 @@ fun IptvPortraitScreen(
     gridColumns: Int = 1,
     bottomInsetDp: Int = 148,
     privateListLocked: Boolean = false,
+    exoPlayer: ExoPlayer? = null,
+    activeChannel: IptvChannel? = null,
+    playerErrorMessage: String? = null,
     onUnlockPrivateList: (String) -> Boolean = { true },
     onSelectSource: (IptvSource) -> Unit,
     onSelectCategory: (IptvCategory) -> Unit,
     onBackToCategories: () -> Unit,
     onPlayChannel: (IptvChannel) -> Unit,
+    onExpandFullscreen: (IptvChannel) -> Unit = onPlayChannel,
+    onReconnect: () -> Unit = {},
     onAddUserUrl: (String) -> Unit,
     onRefresh: () -> Unit,
 ) {
+    var searchOpen by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
+    var showAzCategories by remember { mutableStateOf(false) }
     var userUrlInput by remember { mutableStateOf("https://") }
     var showAddUrl by remember { mutableStateOf(false) }
     var pinAttempt by remember { mutableStateOf("") }
     var pinError by remember { mutableStateOf(false) }
 
+    val isWideSplit = gridColumns >= 2
+    val isVodSource = source == IptvSource.FILMES || source == IptvSource.SERIES
+
+    val primaryCategories = remember(categories, isVodSource) {
+        if (isVodSource) {
+            val nonAz = categories.filterNot { it.id.startsWith("az:") }
+            nonAz.ifEmpty { categories }
+        } else {
+            categories
+        }
+    }
+    val azCategories = remember(categories, isVodSource) {
+        if (isVodSource) categories.filter { it.id.startsWith("az:") } else emptyList()
+    }
+    val visibleCategories = if (showAzCategories && azCategories.isNotEmpty()) azCategories else primaryCategories
+
+    val filteredItems = remember(items, query) {
+        if (query.isBlank()) items
+        else items.filter { it.name.contains(query, ignoreCase = true) || it.group.contains(query, ignoreCase = true) }
+    }
+
+    val activeIndex = remember(filteredItems, activeChannel) {
+        if (activeChannel == null) 0
+        else (filteredItems.indexOfFirst { it.id == activeChannel.id || (it.name == activeChannel.name && it.url == activeChannel.url) } + 1).coerceAtLeast(0)
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(palette.bg)
-            .padding(horizontal = if (gridColumns > 1) 24.dp else 16.dp),
+            .padding(horizontal = if (isWideSplit) 24.dp else 14.dp, vertical = 10.dp),
     ) {
-        Spacer(Modifier.height(12.dp))
+        // Compact Top Strip: Search Button + Source Tabs + Refresh (no bulky permanent search bar)
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (selectedCategory != null) {
-                    IconButton(onClick = onBackToCategories) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, null, tint = palette.text)
+            Row(
+                modifier = Modifier.weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                var searchBtnFocused by remember { mutableStateOf(false) }
+                val searchActive = searchOpen || query.isNotBlank()
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(
+                            when {
+                                searchBtnFocused -> Color(0xFFF1F3F4)
+                                searchActive -> palette.accent
+                                else -> palette.panel
+                            },
+                        )
+                        .onFocusChanged { searchBtnFocused = it.isFocused }
+                        .border(
+                            width = if (searchBtnFocused) 2.dp else 1.dp,
+                            color = if (searchBtnFocused) Color.White else palette.dim,
+                            shape = RoundedCornerShape(10.dp),
+                        )
+                        .clickable { searchOpen = !searchOpen }
+                        .focusable()
+                        .padding(horizontal = 12.dp, vertical = 7.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    val fg = if (searchBtnFocused || searchActive) Color(0xFF0E1014) else palette.text
+                    Icon(Icons.Rounded.Search, contentDescription = "Buscar", tint = fg, modifier = Modifier.size(16.dp))
+                    Text(
+                        text = if (query.isNotBlank()) "Busca: $query" else "Buscar",
+                        color = fg,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                    )
+                }
+
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(IptvSource.entries) { src ->
+                        val active = src == source
+                        var tabFocused by remember { mutableStateOf(false) }
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(
+                                    when {
+                                        tabFocused -> Color(0xFFF1F3F4)
+                                        active -> palette.accent
+                                        else -> palette.panel
+                                    },
+                                )
+                                .onFocusChanged { tabFocused = it.isFocused }
+                                .border(
+                                    width = if (tabFocused) 2.dp else 1.dp,
+                                    color = if (tabFocused) Color.White else if (active) palette.accent else palette.dim,
+                                    shape = RoundedCornerShape(10.dp),
+                                )
+                                .clickable {
+                                    showAzCategories = false
+                                    query = ""
+                                    searchOpen = false
+                                    onSelectSource(src)
+                                }
+                                .focusable()
+                                .padding(horizontal = 13.dp, vertical = 7.dp),
+                        ) {
+                            Text(
+                                text = src.label,
+                                color = if (tabFocused || active) Color(0xFF0E1014) else palette.text,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 13.sp,
+                                maxLines = 1,
+                            )
+                        }
                     }
                 }
-                Column {
-                    Text(
-                        text = selectedCategory?.name ?: "IPTV",
-                        color = palette.text,
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = if (selectedCategory != null) "${items.size} itens" else "Fontes abertas · Sem limite",
-                        color = palette.muted,
-                        fontSize = 12.sp,
-                    )
-                }
             }
-            Row {
+
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (source == IptvSource.USUARIO) {
                     IconButton(onClick = { showAddUrl = !showAddUrl }) {
                         Icon(Icons.Rounded.Add, contentDescription = "Adicionar link", tint = palette.accent)
@@ -1644,28 +1741,46 @@ fun IptvPortraitScreen(
             }
         }
 
-        Spacer(Modifier.height(10.dp))
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(IptvSource.entries) { src ->
-                val active = src == source
-                Surface(
+        // Collapsible Search Bar (ONLY appears when user clicks the Buscar button)
+        if (searchOpen) {
+            Spacer(Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    placeholder = {
+                        Text(
+                            text = when (source) {
+                                IptvSource.CANAIS -> "Filtrar canais..."
+                                IptvSource.FILMES -> "Filtrar filmes..."
+                                IptvSource.SERIES -> "Filtrar séries..."
+                                IptvSource.USUARIO -> "Filtrar lista..."
+                            },
+                            color = palette.muted,
+                        )
+                    },
+                    leadingIcon = { Icon(Icons.Rounded.Search, null, tint = palette.accent) },
+                    singleLine = true,
                     shape = RoundedCornerShape(12.dp),
-                    color = if (active) palette.accent else palette.panel,
-                    modifier = Modifier.clickable { onSelectSource(src) },
-                ) {
-                    Text(
-                        text = src.label,
-                        color = if (active) palette.bg else palette.text,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 13.sp,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                    )
+                    modifier = Modifier.weight(1f),
+                )
+                if (query.isNotBlank()) {
+                    OutlinedButton(onClick = { query = "" }) {
+                        Text("Limpar")
+                    }
+                }
+                IconButton(onClick = { searchOpen = false }) {
+                    Icon(Icons.Rounded.Close, contentDescription = "Fechar busca", tint = palette.text)
                 }
             }
         }
 
         if (showAddUrl && source == IptvSource.USUARIO) {
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 OutlinedTextField(
                     value = userUrlInput,
@@ -1689,16 +1804,6 @@ fun IptvPortraitScreen(
             }
         }
 
-        Spacer(Modifier.height(10.dp))
-        OutlinedTextField(
-            value = query,
-            onValueChange = { query = it },
-            placeholder = { Text("Filtrar lista...", color = palette.muted) },
-            leadingIcon = { Icon(Icons.Rounded.Search, null, tint = palette.muted) },
-            singleLine = true,
-            shape = RoundedCornerShape(14.dp),
-            modifier = Modifier.fillMaxWidth(),
-        )
         Spacer(Modifier.height(10.dp))
 
         if (source == IptvSource.USUARIO && privateListLocked) {
@@ -1745,125 +1850,469 @@ fun IptvPortraitScreen(
                     }
                 }
             }
-        } else if (loading) {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(color = palette.accent)
-            }
-        } else if (selectedCategory == null) {
-            val filteredCats = categories.filter { query.isBlank() || it.name.contains(query, true) }
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(gridColumns.coerceAtLeast(1)),
-                contentPadding = PaddingValues(bottom = bottomInsetDp.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+        } else if (isWideSplit) {
+            // TV BOX SPLIT-SCREEN LAYOUT (Matches TV photo):
+            // Left ~42%: Header + Horizontal Category Selector + Numbered Channel/Movie List
+            // Right ~58%: Live Side-by-Side ExoPlayer PlayerView + EPG / Info Card
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(18.dp),
             ) {
-                items(filteredCats, key = { it.id }) { cat ->
+                // LEFT PANE: Categories + Channel/Movie List
+                Column(
+                    modifier = Modifier
+                        .weight(0.43f)
+                        .fillMaxHeight(),
+                ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(palette.panel)
-                            .clickable { onSelectCategory(cat) }
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                            .padding(bottom = 8.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
+                        verticalAlignment = Alignment.Bottom,
                     ) {
-                        Text(cat.name, color = palette.text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                        if (cat.count > 0) {
-                            Spacer(Modifier.width(8.dp))
-                            Text("${cat.count}", color = palette.accent, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        Text(
+                            text = source.label,
+                            color = palette.text,
+                            fontSize = 22.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Text(
+                            text = if (activeIndex > 0) "$activeIndex / ${filteredItems.size}" else "${filteredItems.size}",
+                            color = palette.accent,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+
+                    // Horizontal Category Strip right under Title
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.padding(bottom = 10.dp),
+                    ) {
+                        items(visibleCategories, key = { it.id }) { cat ->
+                            val isCatSelected = selectedCategory?.id == cat.id
+                            var catFocused by remember { mutableStateOf(false) }
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(
+                                        when {
+                                            catFocused -> Color(0xFFF1F3F4)
+                                            isCatSelected -> palette.accent.copy(alpha = 0.24f)
+                                            else -> palette.panel
+                                        },
+                                    )
+                                    .onFocusChanged { catFocused = it.isFocused }
+                                    .border(
+                                        width = if (catFocused || isCatSelected) 1.5.dp else 1.dp,
+                                        color = when {
+                                            catFocused -> Color.White
+                                            isCatSelected -> palette.accent
+                                            else -> palette.dim
+                                        },
+                                        shape = RoundedCornerShape(999.dp),
+                                    )
+                                    .clickable { onSelectCategory(cat) }
+                                    .focusable()
+                                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                            ) {
+                                Text(
+                                    text = cat.name,
+                                    color = if (catFocused) Color(0xFF0E1014) else if (isCatSelected) palette.text else palette.muted,
+                                    fontSize = 12.sp,
+                                    fontWeight = if (isCatSelected || catFocused) FontWeight.Bold else FontWeight.Medium,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+
+                        if (azCategories.isNotEmpty()) {
+                            item {
+                                var azFocused by remember { mutableStateOf(false) }
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(if (azFocused) Color(0xFFF1F3F4) else palette.elevated)
+                                        .onFocusChanged { azFocused = it.isFocused }
+                                        .border(
+                                            width = if (azFocused) 1.5.dp else 1.dp,
+                                            color = if (azFocused) Color.White else palette.dim,
+                                            shape = RoundedCornerShape(999.dp),
+                                        )
+                                        .clickable { showAzCategories = !showAzCategories }
+                                        .focusable()
+                                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                                ) {
+                                    Text(
+                                        text = if (showAzCategories) "Gêneros" else "A–Z",
+                                        color = if (azFocused) Color(0xFF0E1014) else palette.accent,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    if (loading) {
+                        Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            CircularProgressIndicator(color = palette.accent)
+                        }
+                    } else if (filteredItems.isEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(palette.panel),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = "Nenhum item nesta categoria.",
+                                color = palette.muted,
+                                fontSize = 13.sp,
+                            )
+                        }
+                    } else {
+                        LazyColumn(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                            contentPadding = PaddingValues(bottom = 12.dp),
+                        ) {
+                            itemsIndexed(filteredItems, key = { idx, ch -> "${ch.id}-$idx" }) { idx, ch ->
+                                val isPlayingNow = activeChannel != null &&
+                                    (activeChannel.id == ch.id || (activeChannel.name == ch.name && activeChannel.url == ch.url))
+                                var rowFocused by remember { mutableStateOf(false) }
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(13.dp))
+                                        .background(
+                                            when {
+                                                rowFocused -> palette.accent.copy(alpha = 0.24f)
+                                                isPlayingNow -> palette.panel.copy(alpha = 0.95f)
+                                                else -> palette.panel.copy(alpha = 0.7f)
+                                            },
+                                        )
+                                        .onFocusChanged { rowFocused = it.isFocused }
+                                        .border(
+                                            width = if (rowFocused || isPlayingNow) 2.dp else 1.dp,
+                                            color = when {
+                                                rowFocused -> Color(0xFF38BDF8)
+                                                isPlayingNow -> palette.accent
+                                                else -> palette.dim.copy(alpha = 0.4f)
+                                            },
+                                            shape = RoundedCornerShape(13.dp),
+                                        )
+                                        .clickable {
+                                            if (isPlayingNow) onExpandFullscreen(ch) else onPlayChannel(ch)
+                                        }
+                                        .focusable()
+                                        .padding(horizontal = 10.dp, vertical = 9.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = "${idx + 1}",
+                                        color = if (rowFocused || isPlayingNow) palette.accent else palette.muted,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        textAlign = TextAlign.End,
+                                        modifier = Modifier.width(26.dp),
+                                    )
+                                    Spacer(Modifier.width(8.dp))
+                                    VinylEmblem(
+                                        palette = palette,
+                                        sizeDp = 38,
+                                        artUri = ch.logo.takeIf { it.isNotBlank() },
+                                    )
+                                    Spacer(Modifier.width(10.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = ch.name,
+                                            color = palette.text,
+                                            fontSize = 14.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        val subLine = ch.epgNow?.title
+                                            ?: listOfNotNull(
+                                                ch.group.takeIf { it.isNotBlank() },
+                                                ch.year.takeIf { it.isNotBlank() },
+                                            ).joinToString(" · ")
+                                        if (subLine.isNotBlank()) {
+                                            Text(
+                                                text = subLine,
+                                                color = palette.muted,
+                                                fontSize = 11.sp,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                    }
+                                    if (isPlayingNow) {
+                                        Spacer(Modifier.width(6.dp))
+                                        Icon(
+                                            Icons.Rounded.PlayArrow,
+                                            contentDescription = "No ar",
+                                            tint = palette.accent,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Text(
+                        text = "OK: reproduzir ao lado · OK novamente: tela cheia",
+                        color = palette.muted,
+                        fontSize = 11.sp,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
+
+                // RIGHT PANE: Embedded Live ExoPlayer Preview + EPG Info Card
+                Column(
+                    modifier = Modifier
+                        .weight(0.57f)
+                        .fillMaxHeight(),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(16f / 9f)
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(Color.Black)
+                            .border(1.dp, palette.dim, RoundedCornerShape(18.dp)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (exoPlayer != null && activeChannel != null) {
+                            AndroidView(
+                                factory = { ctx ->
+                                    PlayerView(ctx).apply {
+                                        player = exoPlayer
+                                        useController = false
+                                        resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                                        keepScreenOn = true
+                                    }
+                                },
+                                update = { view ->
+                                    if (view.player !== exoPlayer) {
+                                        view.player = exoPlayer
+                                    }
+                                },
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        } else {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Icon(
+                                    imageVector = if (isVodSource) Icons.Rounded.Movie else Icons.Rounded.Tv,
+                                    contentDescription = null,
+                                    tint = palette.muted,
+                                    modifier = Modifier.size(40.dp),
+                                )
+                                Text(
+                                    text = "Selecione um título à esquerda",
+                                    color = palette.text,
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                Text(
+                                    text = "O player reproduz automaticamente aqui ao lado.",
+                                    color = palette.muted,
+                                    fontSize = 12.sp,
+                                )
+                            }
+                        }
+
+                        if (!playerErrorMessage.isNullOrBlank() && activeChannel != null) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(Color.Black.copy(alpha = 0.72f)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Text(playerErrorMessage, color = Color.White, fontSize = 13.sp, textAlign = TextAlign.Center)
+                                    Button(
+                                        onClick = onReconnect,
+                                        colors = ButtonDefaults.buttonColors(containerColor = palette.accent, contentColor = palette.bg),
+                                    ) {
+                                        Text("Recarregar sinal")
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Bottom EPG / Title Info Card (matches the sleek card under the video in the photo)
+                    val infoTarget = activeChannel ?: filteredItems.firstOrNull()
+                    if (infoTarget != null) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(palette.panel)
+                                .border(1.dp, palette.dim, RoundedCornerShape(16.dp))
+                                .padding(horizontal = 18.dp, vertical = 14.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(3.dp),
+                            ) {
+                                Text(
+                                    text = listOfNotNull(
+                                        activeIndex.takeIf { it > 0 }?.toString(),
+                                        infoTarget.name,
+                                    ).joinToString(" · "),
+                                    color = palette.accent,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = infoTarget.epgNow?.title ?: infoTarget.name,
+                                    color = palette.text,
+                                    fontSize = 17.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                if (infoTarget.epgNow != null) {
+                                    Text(
+                                        text = "${infoTarget.epgNow.startLabel} – ${infoTarget.epgNow.stopLabel}",
+                                        color = palette.muted,
+                                        fontSize = 12.sp,
+                                    )
+                                    infoTarget.epgNext?.let { next ->
+                                        Text(
+                                            text = "A seguir: ${next.title}",
+                                            color = palette.muted,
+                                            fontSize = 12.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                } else {
+                                    Text(
+                                        text = listOfNotNull(
+                                            infoTarget.group.takeIf { it.isNotBlank() },
+                                            infoTarget.year.takeIf { it.isNotBlank() },
+                                        ).joinToString(" · "),
+                                        color = palette.muted,
+                                        fontSize = 12.sp,
+                                        maxLines = 1,
+                                    )
+                                }
+                            }
+
+                            Spacer(Modifier.width(12.dp))
+                            var fullFocused by remember { mutableStateOf(false) }
+                            Row(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(if (fullFocused) Color(0xFFF1F3F4) else palette.accent)
+                                    .onFocusChanged { fullFocused = it.isFocused }
+                                    .border(
+                                        width = if (fullFocused) 2.dp else 1.dp,
+                                        color = if (fullFocused) Color.White else palette.accent,
+                                        shape = RoundedCornerShape(12.dp),
+                                    )
+                                    .clickable { onExpandFullscreen(infoTarget) }
+                                    .focusable()
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(
+                                    Icons.Rounded.Fullscreen,
+                                    contentDescription = "Tela Cheia",
+                                    tint = Color(0xFF0E1014),
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Text(
+                                    text = "Tela Cheia",
+                                    color = Color(0xFF0E1014),
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
                         }
                     }
                 }
             }
         } else {
-            val filteredItems = items.filter { query.isBlank() || it.name.contains(query, true) }
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(gridColumns.coerceAtLeast(1)),
-                contentPadding = PaddingValues(bottom = bottomInsetDp.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            // Compact Portrait / Phone Fallback: Horizontal Categories + List
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.padding(bottom = 8.dp),
             ) {
-                items(filteredItems, key = { it.id }) { ch ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(palette.panel)
-                            .clickable { onPlayChannel(ch) }
-                            .padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                items(visibleCategories, key = { it.id }) { cat ->
+                    val isCatSelected = selectedCategory?.id == cat.id
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = if (isCatSelected) palette.accent else palette.panel,
+                        modifier = Modifier.clickable { onSelectCategory(cat) },
                     ) {
-                        VinylEmblem(palette = palette, sizeDp = 42, artUri = ch.logo.takeIf { it.isNotBlank() })
-                        Spacer(Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
+                        Text(
+                            text = cat.name,
+                            color = if (isCatSelected) palette.bg else palette.text,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        )
+                    }
+                }
+            }
+
+            if (loading) {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(color = palette.accent)
+                }
+            } else {
+                LazyColumn(
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    contentPadding = PaddingValues(bottom = bottomInsetDp.dp),
+                ) {
+                    itemsIndexed(filteredItems, key = { idx, ch -> "${ch.id}-$idx" }) { idx, ch ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(palette.panel)
+                                .clickable { onExpandFullscreen(ch) }
+                                .padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text("${idx + 1}", color = palette.muted, fontSize = 12.sp, modifier = Modifier.width(24.dp))
+                            VinylEmblem(palette = palette, sizeDp = 40, artUri = ch.logo.takeIf { it.isNotBlank() })
+                            Spacer(Modifier.width(10.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(ch.name, color = palette.text, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(
-                                    text = ch.name,
-                                    color = palette.text,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                ch.epgNow?.let { epg ->
-                                    Spacer(Modifier.width(6.dp))
-                                    Text(
-                                        text = "${epg.startLabel}–${epg.stopLabel}",
-                                        color = palette.accent,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                    )
-                                }
-                            }
-                            if (ch.epgNow != null) {
-                                Text(
-                                    text = "Agora: ${ch.epgNow.title}",
+                                    text = ch.epgNow?.title ?: ch.group,
                                     color = palette.muted,
                                     fontSize = 12.sp,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
-                                Spacer(Modifier.height(4.dp))
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(3.dp)
-                                        .clip(RoundedCornerShape(2.dp))
-                                        .background(palette.elevated),
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth((ch.epgNow.progressPct / 100f).coerceIn(0.04f, 1f))
-                                            .height(3.dp)
-                                            .background(palette.accent),
-                                    )
-                                }
-                                ch.epgNext?.let { next ->
-                                    Spacer(Modifier.height(2.dp))
-                                    Text(
-                                        text = "A seguir ${next.startLabel}: ${next.title}",
-                                        color = palette.dim,
-                                        fontSize = 11.sp,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                            } else {
-                                Text(
-                                    text = listOfNotNull(ch.group.takeIf { it.isNotBlank() }, ch.year.takeIf { it.isNotBlank() }).joinToString(" · "),
-                                    color = palette.muted,
-                                    fontSize = 12.sp,
-                                    maxLines = 1,
-                                )
                             }
+                            Icon(Icons.Rounded.PlayArrow, contentDescription = "Assistir", tint = palette.accent)
                         }
-                        Spacer(Modifier.width(8.dp))
-                        Icon(Icons.Rounded.PlayArrow, contentDescription = "Assistir", tint = palette.accent)
                     }
                 }
             }
