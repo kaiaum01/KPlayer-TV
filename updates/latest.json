@@ -1,14 +1,14 @@
 {
   "version": "0.0.2",
-  "releasedAt": "2026-11-29T20:30:00Z",
+  "releasedAt": "2026-11-29T21:06:56Z",
   "repository": "kaiaum01/KPlayer-TV",
   "branch": "main",
   "releasePageUrl": "https://github.com/kaiaum01/KPlayer-TV/releases/tag/v0.0.2",
   "notes": [
-    "Interface Minimalista Otimizada para Botões (D-Pad): tela inicial limpa com foco nítido e navegação direta pelo controle remoto.",
-    "Botões Liga / Desliga na Tela Inicial (Casa Smart): fixe seus dispositivos Tuya / Smart Life na inicial para controlar com 1 clique.",
-    "Login Smart Life por QR Code Integrado: sincronize dispositivos Wi-Fi na TV escaneando o QR Code pelo app Smart Life.",
-    "Atualização Automática a Cada Nova Versão: verificação periódica automática, download com validação SHA-256 e instalação direta preservando listas."
+    "Interface Minimalista Otimizada para Botões (D-Pad): Tela inicial limpa e direta ao ponto, com barra superior simplificada em 3 zonas, foco nítido de alto contraste e navegação esp",
+    "Botões Liga / Desliga na Tela Inicial (Casa Smart): Fixe seus dispositivos Tuya / Smart Life diretamente na tela inicial para ligar e desligar com um clique, com seletor \"Escolher ",
+    "Login Smart Life por QR Code Integrado: Autenticação oficial por QR Code na TV (sem digitar senhas ou chaves da nuvem) com sincronização automática de dispositivos Wi-Fi e controle",
+    "Atualização Automática a Cada Nova Versão: Verificação automática em segundo plano na abertura e a cada 30 minutos no canal oficial (`updates/latest.json` e GitHub Releases), com d"
   ],
   "preserveUserPaths": [
     "iptv_usuario/",
@@ -24,7 +24,7 @@
     "url": "https://github.com/kaiaum01/KPlayer-TV/releases/download/v0.0.2/KPlayer-TV-v0.0.2-AndroidTV.apk",
     "releaseUrl": "https://github.com/kaiaum01/KPlayer-TV/releases/download/v0.0.2/KPlayer-TV-v0.0.2-AndroidTV.apk",
     "sha256Url": "https://github.com/kaiaum01/KPlayer-TV/releases/download/v0.0.2/KPlayer-TV-v0.0.2-AndroidTV.apk.sha256",
-    "sha256": "",
-    "sizeBytes": 0
+    "sha256": "b3a78fc8c40c92bc351dec09568a997bf4a6e3e86034f6c337eb0e9305a0a3ac",
+    "sizeBytes": 18386110
   }
 }
