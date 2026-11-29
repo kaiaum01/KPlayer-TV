@@ -1,6 +1,6 @@
 {
   "version": "0.0.2",
-  "releasedAt": "2026-11-29T21:06:56Z",
+  "releasedAt": "2026-11-29T23:30:28Z",
   "repository": "kaiaum01/KPlayer-TV",
   "branch": "main",
   "releasePageUrl": "https://github.com/kaiaum01/KPlayer-TV/releases/tag/v0.0.2",
@@ -24,7 +24,7 @@
     "url": "https://github.com/kaiaum01/KPlayer-TV/releases/download/v0.0.2/KPlayer-TV-v0.0.2-AndroidTV.apk",
     "releaseUrl": "https://github.com/kaiaum01/KPlayer-TV/releases/download/v0.0.2/KPlayer-TV-v0.0.2-AndroidTV.apk",
     "sha256Url": "https://github.com/kaiaum01/KPlayer-TV/releases/download/v0.0.2/KPlayer-TV-v0.0.2-AndroidTV.apk.sha256",
-    "sha256": "b3a78fc8c40c92bc351dec09568a997bf4a6e3e86034f6c337eb0e9305a0a3ac",
-    "sizeBytes": 18386110
+    "sha256": "e98ac31f25052b8083ecda6483191e34aca8de432d8ed0738441311a877e45c9",
+    "sizeBytes": 18402513
   }
 }
