@@ -894,10 +894,10 @@ export function App() {
       if (target === 'iptv-live') {
         setIptvInitialSource('canais');
         navigateToSection('iptv');
-      } else if (target === 'iptv-movies') {
+      } else if (target === 'iptv-movies' || target === 'movies') {
         setIptvInitialSource('filmes');
         navigateToSection('iptv');
-      } else if (target === 'iptv-series') {
+      } else if (target === 'iptv-series' || target === 'series') {
         setIptvInitialSource('series');
         navigateToSection('iptv');
       } else {

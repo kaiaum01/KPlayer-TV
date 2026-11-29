@@ -52,6 +52,9 @@ import wpSpaceImg from '../assets/images/flix_scenery_space_earth_1795884002587.
 
 export type LauncherTarget =
   | 'iptv'
+  | 'iptv-live'
+  | 'iptv-movies'
+  | 'iptv-series'
   | 'movies'
   | 'series'
   | 'radio'
