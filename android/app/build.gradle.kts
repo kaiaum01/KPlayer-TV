@@ -10,9 +10,9 @@ android {
 
     defaultConfig {
         applicationId = "io.kplayer.android"
-        minSdk = 26
-        targetSdk = 35
-        versionCode = 1
+        minSdk = 24
+        targetSdk = 34
+        versionCode = 400
         versionName = "0.0.1"
 
         val updateRepo = (project.findProperty("KPLAYER_UPDATE_REPO") as String? ?: "")
@@ -43,7 +43,7 @@ android {
         !keystorePassword.isNullOrBlank() &&
         !keyAliasName.isNullOrBlank() &&
         !keyPasswordValue.isNullOrBlank()
-    val stableDebugKeystoreFile = rootProject.file("debug.keystore")
+    val stableReleaseKeystoreFile = rootProject.file("kplayer-release.keystore")
 
     signingConfigs {
         if (hasReleaseKeystore) {
@@ -52,15 +52,23 @@ android {
                 storePassword = keystorePassword
                 keyAlias = keyAliasName
                 keyPassword = keyPasswordValue
+                enableV1Signing = true
+                enableV2Signing = true
+                enableV3Signing = true
+                enableV4Signing = false
             }
         }
-        if (stableDebugKeystoreFile.exists()) {
-            create("stableDebug") {
-                storeFile = stableDebugKeystoreFile
+        if (stableReleaseKeystoreFile.exists()) {
+            create("stableRelease") {
+                storeFile = stableReleaseKeystoreFile
                 storeType = "PKCS12"
-                storePassword = "android"
-                keyAlias = "androiddebugkey"
-                keyPassword = "android"
+                storePassword = "kplayer2026"
+                keyAlias = "kplayer"
+                keyPassword = "kplayer2026"
+                enableV1Signing = true
+                enableV2Signing = true
+                enableV3Signing = true
+                enableV4Signing = false
             }
         }
     }
@@ -74,7 +82,7 @@ android {
             )
             signingConfig = when {
                 hasReleaseKeystore -> signingConfigs.getByName("release")
-                stableDebugKeystoreFile.exists() -> signingConfigs.getByName("stableDebug")
+                stableReleaseKeystoreFile.exists() -> signingConfigs.getByName("stableRelease")
                 else -> signingConfigs.getByName("debug")
             }
         }

@@ -1,7 +1,7 @@
 # KPlayer TV v0.0.1 — Reconstrução Completa Inspirada no Flix Launcher
 
-**Versão:** `v0.0.1` (`versionCode = 1`)  
-**Plataforma:** Android TV Box & Web TV Launcher (10-Foot / D-Pad / 4K)
+**Versão:** `v0.0.1` (`versionCode = 400`)  
+**Plataforma:** Android TV Box & Android 7.0+ (API 24+) / Web TV Launcher (10-Foot / D-Pad / 4K)
 
 ## Novidades da v0.0.1
 
@@ -11,4 +11,4 @@
 - **Catálogo, Billboard, Top 10 & Addons:** Destaque rotativo (Billboard) com prévia de trailer configurável, **Continuar Assistindo** com barra de progresso, **Top 10 Em Alta** com numeração gigante, filtro de gêneros, prévia de plano de fundo ao focar, ocultar títulos e suporte a **Addons/Listas Personalizadas (Stremio / M3U)**.
 - **Modo Paisagem (Aerial Scenery) & Inatividade:** Cenários aéreos curados (`Oceano`, `Cidades`, `Espaço`, `Lareira`, `Natureza`, `Cinema`, `Escuro Puro`), modo aleatório, escurecimento de fundo (`Baixo`, `Médio`, `Alto`), nome da cena e tempo de espera configurável.
 - **Perfis ("Quem está assistindo?"), Ajustes Pesquisáveis & Backup JSON:** Alternância rápida de perfis, busca instantânea nas configurações e exportação/restauração de backup em JSON.
-- **Assinatura Fixa & Auto-Update Sem Conflito:** Chave de assinatura permanente embutida para que todas as próximas atualizações (`v0.0.2+`) instalem por cima sem conflito de pacote, mantendo Direct Boot, Lançador Padrão, IPTV com EPG, Placar da Bola com estatísticas, Rádio Online e Músicas Hi-Fi.
+- **Correção de Instalação & Assinatura Fixa V1+V2+V3:** Assinatura Release permanente (`kplayer-release.keystore`, válida 2020–2055) com esquemas V1+V2+V3, `minSdk = 24` (Android 7.0+) e `versionCode = 400` para eliminar erro de "pacote inválido". Se você tinha uma versão antiga (`v3.4.0`) com chave temporária, desinstale-a uma única vez antes de instalar esta `v0.0.1`; a partir daqui todas as próximas atualizações instalarão por cima sem conflito.

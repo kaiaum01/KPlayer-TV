@@ -61,8 +61,9 @@ jobs:
             echo "Keystore privada dos secrets preparada para assinatura de Release."
           else
             echo "keystore_path=" >> "$GITHUB_OUTPUT"
-            echo "Usando keystore fixa do repositório (android/debug.keystore) para garantir atualizações sem conflito de assinatura."
-            keytool -list -keystore android/debug.keystore -storetype PKCS12 -storepass android -alias androiddebugkey | grep -E "Alias|SHA-256" || true
+            echo "Usando keystore fixa de Release (android/kplayer-release.keystore) com assinatura V1+V2+V3."
+            test -f android/kplayer-release.keystore
+            keytool -list -keystore android/kplayer-release.keystore -storetype PKCS12 -storepass kplayer2026 -alias kplayer | grep -E "Alias|SHA-256" || true
           fi
 
       - name: Compilar APK KPlayer TV com repositório Auto-Update embutido
@@ -78,11 +79,15 @@ jobs:
             -PKPLAYER_UPDATE_BRANCH="main" \
             --no-daemon --console=plain
 
-      - name: Empacotar APK e gerar SHA-256
+      - name: Verificar assinatura V1+V2+V3 e empacotar APK com SHA-256
         run: |
           mkdir -p releases
           VERSION="${{ steps.meta.outputs.version }}"
           APK_SRC="android/app/build/outputs/apk/release/app-release.apk"
+          APKSIGNER="$(find "${ANDROID_HOME:-/usr/local/lib/android/sdk}/build-tools" -name apksigner 2>/dev/null | sort -V | tail -n 1)"
+          if [ -n "$APKSIGNER" ]; then
+            "$APKSIGNER" verify --verbose --print-certs "$APK_SRC"
+          fi
           APK_DST="releases/KPlayer-TV-v${VERSION}-AndroidTV.apk"
           cp "$APK_SRC" "$APK_DST"
           (cd releases && sha256sum "KPlayer-TV-v${VERSION}-AndroidTV.apk" > "KPlayer-TV-v${VERSION}-AndroidTV.apk.sha256")
