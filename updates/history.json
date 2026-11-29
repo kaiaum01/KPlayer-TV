@@ -4,11 +4,11 @@
   "releases": [
     {
       "version": "0.0.1",
-      "releasedAt": "2026-11-28T17:13:00Z",
+      "releasedAt": "2026-11-29T16:10:06Z",
       "platform": "Android TV Box",
       "apkUrl": "https://github.com/kaiaum01/KPlayer-TV/releases/download/v0.0.1/KPlayer-TV-v0.0.1-AndroidTV.apk",
-      "sha256": "b81eae32613824ac2370529a50ec0eb42f8f6a1f6ae301c31ebe05daf2dbd491",
-      "sizeBytes": 18049494,
+      "sha256": "185048ad336445199eda58973bf4ba01603019d9cc7b5401af74c3ee2d98e85a",
+      "sizeBytes": 18091143,
       "notes": [
         "4 Temas Cinematográficos (Flix Looks): `Cinema` (`#E50914`), `Glass` (translúcido fosco), `Midnight` (violeta profundo) e `Minimal` (alto contraste minimalista), além de paletas ex",
         "Relógio Duo + Arco Solar + Clima 3 Dias: Relógio estilo `Duo` / `Fino` / `Negrito` (`12h`/`24h`), saudação automática, data localizada, arco de nascer/pôr do sol (`SunArc`) e previ",
