@@ -47,6 +47,7 @@ import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.Newspaper
@@ -190,6 +191,7 @@ fun TvTopLauncherBar(
         AndroidTab.RADIO to "Rádio",
         AndroidTab.MUSIC to "Biblioteca",
         AndroidTab.FOOTBALL to "Esportes",
+        AndroidTab.SMARTHOME to "Casa Smart",
         AndroidTab.APPS to "Apps",
     )
 
@@ -573,6 +575,7 @@ fun TvLauncherHomeScreen(
         BuiltInTvModule("Músicas Hi-Fi", "${audioTracks.size} faixas · .LRC e EQ", Icons.Rounded.LibraryMusic) { onOpenTab(AndroidTab.MUSIC) },
         BuiltInTvModule("Vídeos Locais", "${videos.size} vídeos · USB", Icons.Rounded.PlayArrow) { onOpenVideos() },
         BuiltInTvModule("Placar da Bola", "${matches.count { it.state == "live" }} ao vivo", Icons.Rounded.SportsSoccer) { onOpenTab(AndroidTab.FOOTBALL) },
+        BuiltInTvModule("Casa Smart", "Tuya Wi-Fi · Ligar e configurar", Icons.Rounded.Lightbulb) { onOpenTab(AndroidTab.SMARTHOME) },
         BuiltInTvModule("Apps da TV", "${installedApps.size} instalados", Icons.Rounded.Apps) { onOpenTab(AndroidTab.APPS) },
         BuiltInTvModule(
             title = "Ajustes & Update",

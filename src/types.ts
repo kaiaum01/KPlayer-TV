@@ -287,5 +287,39 @@ export interface NewsArticle {
   link: string;
 }
 
+export interface SmartDeviceDp {
+  code: string;
+  value: boolean | number | string;
+}
 
+export interface SmartDeviceFunctionSpec {
+  code: string;
+  type: string;
+  values: Record<string, unknown>;
+  desc?: string;
+}
 
+export interface SmartDevice {
+  id: string;
+  name: string;
+  category: string;
+  categoryLabel: string;
+  productName: string;
+  productId?: string;
+  online: boolean;
+  source: 'cloud' | 'lan' | 'cloud+lan';
+  ip?: string;
+  protocolVersion?: string;
+  isOn: boolean;
+  powerDpCode: string;
+  status: SmartDeviceDp[];
+  icon?: string;
+  lastSeenAt: number;
+}
+
+export interface SmartDeviceSpec {
+  deviceId: string;
+  category: string;
+  functions: SmartDeviceFunctionSpec[];
+  status: SmartDeviceFunctionSpec[];
+}

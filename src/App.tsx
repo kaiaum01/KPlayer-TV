@@ -55,6 +55,7 @@ import { TvSportsView } from './components/TvSportsView';
 import { TvNewsView } from './components/TvNewsView';
 import { TvWeatherView, WeatherGlyph } from './components/TvWeatherView';
 import { TvStorageView } from './components/TvStorageView';
+import { TvSmartHomeView } from './components/TvSmartHomeView';
 import { TvSettingsView } from './components/TvSettingsView';
 import { TvBottomTicker } from './components/TvBottomTicker';
 import { FlixWhosWatchingModal } from './components/FlixWidgets';
@@ -88,6 +89,7 @@ type TvSection =
   | 'news'
   | 'weather'
   | 'storage'
+  | 'smarthome'
   | 'apps'
   | 'settings';
 
@@ -188,6 +190,7 @@ const TOP_TABS: Array<{ id: TvSection; label: string; group?: TvSection[] }> = [
   { id: 'iptv', label: 'Ao vivo' },
   { id: 'music', label: 'Biblioteca', group: ['music', 'radio', 'videos'] },
   { id: 'sports', label: 'Esportes', group: ['sports', 'news', 'weather'] },
+  { id: 'smarthome', label: 'Casa Smart' },
   { id: 'apps', label: 'Apps', group: ['apps', 'storage'] },
 ];
 
@@ -1751,6 +1754,8 @@ export function App() {
             onOpenDefaultSetup={() => setDefaultSetupOpen(true)}
           />
         )}
+
+        {section === 'smarthome' && <TvSmartHomeView theme={theme} notify={notify} />}
 
         {section === 'settings' && (
           <TvSettingsView

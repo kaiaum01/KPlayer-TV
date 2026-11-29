@@ -2,7 +2,7 @@ package io.kplayer.android.data
 
 import android.net.Uri
 
-enum class AndroidTab { HOME, IPTV, RADIO, MUSIC, FOOTBALL, APPS }
+enum class AndroidTab { HOME, IPTV, RADIO, MUSIC, FOOTBALL, SMARTHOME, APPS }
 
 enum class RepeatMode { OFF, ONE, ALL }
 

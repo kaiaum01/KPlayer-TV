@@ -74,6 +74,10 @@ import io.kplayer.android.launcher.BootCompletedReceiver
 import io.kplayer.android.launcher.DefaultLauncherManager
 import io.kplayer.android.launcher.LauncherStatus
 import io.kplayer.android.player.KPlayerEngine
+import io.kplayer.android.smarthome.TuyaQrAuthManager
+import io.kplayer.android.smarthome.TuyaQrSession
+import io.kplayer.android.smarthome.TuyaSmartDevice
+import io.kplayer.android.smarthome.TuyaSmartManager
 import io.kplayer.android.system.SystemHardwareStatus
 import io.kplayer.android.system.SystemStatusMonitor
 import io.kplayer.android.theme.KPLAYER_THEMES
@@ -92,6 +96,7 @@ import io.kplayer.android.ui.TvAppsGridScreen
 import io.kplayer.android.ui.TvBottomNewsTicker
 import io.kplayer.android.ui.TvGlobalSearchOverlay
 import io.kplayer.android.ui.TvLauncherHomeScreen
+import io.kplayer.android.ui.TvSmartHomeScreen
 import io.kplayer.android.ui.TvTopLauncherBar
 import io.kplayer.android.ui.VideoAndIptvPlayerOverlay
 import io.kplayer.android.ui.VinylEmblem
@@ -359,6 +364,13 @@ class MainActivity : ComponentActivity() {
             var selectedFootballMatch by remember { mutableStateOf<FootballMatch?>(null) }
             var footballMatchDetail by remember { mutableStateOf<MatchDetail?>(null) }
             var footballDetailLoading by remember { mutableStateOf(false) }
+
+            // Casa Inteligente (Tuya Smart / Smart Life QR Cloud + LAN Discovery & Control)
+            var smartQrSession by remember { mutableStateOf<TuyaQrSession?>(TuyaQrAuthManager.loadSession(this@MainActivity)) }
+            var smartDevices by remember { mutableStateOf(TuyaSmartManager.loadSavedDevices(this@MainActivity)) }
+            var smartScanning by remember { mutableStateOf(false) }
+            var smartBusyDeviceId by remember { mutableStateOf<String?>(null) }
+            var smartStatusMessage by remember { mutableStateOf("") }
 
             // Auto-Update State (GitHub Releases & updates/latest.json)
             var updateRepo by remember {
@@ -723,6 +735,59 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
+            fun translateDpForCloud(dpKey: String, value: Any): Pair<String, Any> {
+                return when (dpKey) {
+                    "22" -> "bright_value_v2" to value
+                    "23" -> "temp_value_v2" to value
+                    "21" -> "work_mode" to value
+                    "24" -> {
+                        // Convert 12-char HSV hex string to JSON object string for cloud colour_data_v2
+                        val hex = value.toString()
+                        if (hex.length == 12) {
+                            val h = hex.substring(0, 4).toIntOrNull(16) ?: 0
+                            val s = hex.substring(4, 8).toIntOrNull(16) ?: 1000
+                            val v = hex.substring(8, 12).toIntOrNull(16) ?: 900
+                            "colour_data_v2" to "{\"h\":$h,\"s\":$s,\"v\":$v}"
+                        } else {
+                            "colour_data_v2" to value
+                        }
+                    }
+                    "9" -> "countdown_1" to value
+                    else -> dpKey to value
+                }
+            }
+
+            fun scanSmartDevices() {
+                if (smartScanning) return
+                scope.launch {
+                    smartScanning = true
+                    var workingList = smartDevices
+                    var cloudCount = 0
+                    var cloudErr: String? = null
+                    if (smartQrSession != null) {
+                        smartStatusMessage = "Sincronizando dispositivos Smart Life na nuvem..."
+                        val (cloudDevs, err) = TuyaQrAuthManager.fetchCloudDevices(this@MainActivity)
+                        cloudErr = err
+                        if (cloudDevs.isNotEmpty()) {
+                            cloudCount = cloudDevs.size
+                            workingList = TuyaSmartManager.mergeCloudDevices(this@MainActivity, cloudDevs, workingList)
+                            smartDevices = workingList
+                        }
+                    }
+                    smartStatusMessage = "Varrendo rede Wi-Fi (UDP 6666/6667)..."
+                    val (updated, lanCount) = TuyaSmartManager.discoverLanDevices(this@MainActivity, workingList)
+                    smartDevices = updated
+                    smartScanning = false
+                    smartStatusMessage = when {
+                        cloudCount > 0 -> "$cloudCount dispositivo(s) Smart Life sincronizado(s) (${lanCount} no Wi-Fi local)."
+                        lanCount > 0 -> "$lanCount dispositivo(s) Tuya identificado(s) na rede Wi-Fi."
+                        !cloudErr.isNullOrBlank() -> cloudErr
+                        updated.isNotEmpty() -> "${updated.size} dispositivo(s) prontos."
+                        else -> "Conecte pelo QR Code do Smart Life ou escaneie sua rede Wi-Fi."
+                    }
+                }
+            }
+
             fun navigateTab(tab: AndroidTab) {
                 if ((tab == AndroidTab.IPTV || tab == AndroidTab.RADIO) && !noticeAccepted) {
                     noticeTarget = tab
@@ -735,6 +800,7 @@ class MainActivity : ComponentActivity() {
                 if (tab == AndroidTab.RADIO && radioStations.isEmpty()) loadRadio(radioCategory)
                 if (tab == AndroidTab.IPTV && iptvCategories.isEmpty()) loadIptvCats(iptvSource)
                 if (tab == AndroidTab.FOOTBALL && footballMatches.isEmpty()) loadFootball()
+                if (tab == AndroidTab.SMARTHOME && smartDevices.isEmpty()) scanSmartDevices()
             }
 
             val palette = KPLAYER_THEMES[themeIndex]
@@ -1108,6 +1174,145 @@ class MainActivity : ComponentActivity() {
                                             },
                                             onOpenLiveSports = ::openLiveSportsIptv,
                                             onRefresh = { loadFootball(silent = false) },
+                                        )
+
+                                        AndroidTab.SMARTHOME -> TvSmartHomeScreen(
+                                            palette = palette,
+                                            devices = smartDevices,
+                                            qrSession = smartQrSession,
+                                            scanning = smartScanning,
+                                            busyDeviceId = smartBusyDeviceId,
+                                            statusMessage = smartStatusMessage,
+                                            isWide = isWide,
+                                            onScanNetwork = ::scanSmartDevices,
+                                            onQrLoginSuccess = { session ->
+                                                smartQrSession = session
+                                                smartStatusMessage = "Conta Smart Life conectada! Sincronizando dispositivos..."
+                                                scanSmartDevices()
+                                            },
+                                            onQrLogout = {
+                                                scope.launch {
+                                                    TuyaQrAuthManager.logout(this@MainActivity)
+                                                    smartQrSession = null
+                                                    val lanOnly = smartDevices.filterNot { it.fromCloud }
+                                                    smartDevices = lanOnly
+                                                    TuyaSmartManager.saveDevices(this@MainActivity, lanOnly)
+                                                    smartStatusMessage = "Conta Smart Life desconectada."
+                                                }
+                                            },
+                                            onTogglePower = { dev, nextOn ->
+                                                scope.launch {
+                                                    smartBusyDeviceId = dev.id
+                                                    val dpKey = dev.powerDp.ifBlank { if (dev.fromCloud) "switch_1" else "1" }
+                                                    val res = if (smartQrSession != null && dev.fromCloud) {
+                                                        TuyaQrAuthManager.sendCloudCommands(
+                                                            this@MainActivity,
+                                                            dev.id,
+                                                            listOf(dpKey to nextOn),
+                                                        )
+                                                    } else {
+                                                        TuyaSmartManager.sendLanControlV33(dev, mapOf(dpKey to nextOn))
+                                                    }
+                                                    smartStatusMessage = res.message
+                                                    if (res.ok) {
+                                                        val updated = smartDevices.map {
+                                                            if (it.id == dev.id) it.copy(isOn = nextOn, online = true) else it
+                                                        }
+                                                        smartDevices = updated
+                                                        TuyaSmartManager.saveDevices(this@MainActivity, updated)
+                                                    }
+                                                    smartBusyDeviceId = null
+                                                }
+                                            },
+                                            onBulkPowerOff = { lightsOnly ->
+                                                scope.launch {
+                                                    val targets = if (lightsOnly) {
+                                                        smartDevices.filter {
+                                                            it.category in setOf("dj", "dd", "fwd", "xdd", "dc", "kg")
+                                                        }
+                                                    } else {
+                                                        smartDevices
+                                                    }
+                                                    if (targets.isEmpty()) {
+                                                        smartStatusMessage = "Nenhum dispositivo compatível para desligar."
+                                                        return@launch
+                                                    }
+                                                    var okCount = 0
+                                                    val offIds = mutableSetOf<String>()
+                                                    for (dev in targets) {
+                                                        smartBusyDeviceId = dev.id
+                                                        val dpKey = dev.powerDp.ifBlank { if (dev.fromCloud) "switch_1" else "1" }
+                                                        val res = if (smartQrSession != null && dev.fromCloud) {
+                                                            TuyaQrAuthManager.sendCloudCommands(
+                                                                this@MainActivity,
+                                                                dev.id,
+                                                                listOf(dpKey to false),
+                                                            )
+                                                        } else {
+                                                            TuyaSmartManager.sendLanControlV33(dev, mapOf(dpKey to false))
+                                                        }
+                                                        if (res.ok) {
+                                                            okCount++
+                                                            offIds.add(dev.id)
+                                                        }
+                                                    }
+                                                    if (offIds.isNotEmpty()) {
+                                                        val updated = smartDevices.map {
+                                                            if (offIds.contains(it.id)) it.copy(isOn = false) else it
+                                                        }
+                                                        smartDevices = updated
+                                                        TuyaSmartManager.saveDevices(this@MainActivity, updated)
+                                                    }
+                                                    smartBusyDeviceId = null
+                                                    smartStatusMessage = if (okCount > 0) {
+                                                        "$okCount de ${targets.size} dispositivo(s) desligado(s)."
+                                                    } else {
+                                                        "Conecte via QR Code Smart Life ou configure a Local Key para desligar em lote."
+                                                    }
+                                                }
+                                            },
+                                            onSendDps = { dev, dps, summary ->
+                                                scope.launch {
+                                                    smartBusyDeviceId = dev.id
+                                                    val res = if (smartQrSession != null && dev.fromCloud) {
+                                                        val cloudCmds = dps.map { (k, v) -> translateDpForCloud(k, v) }
+                                                        TuyaQrAuthManager.sendCloudCommands(this@MainActivity, dev.id, cloudCmds)
+                                                    } else {
+                                                        TuyaSmartManager.sendLanControlV33(dev, dps)
+                                                    }
+                                                    smartStatusMessage = if (res.ok) "${dev.name}: $summary" else res.message
+                                                    smartBusyDeviceId = null
+                                                }
+                                            },
+                                            onSaveDeviceConfig = { updatedDev ->
+                                                val updated = smartDevices.map {
+                                                    if (it.id == updatedDev.id) updatedDev else it
+                                                }
+                                                smartDevices = updated
+                                                TuyaSmartManager.saveDevices(this@MainActivity, updated)
+                                                smartStatusMessage = "Configuração de ${updatedDev.name} salva."
+                                            },
+                                            onAddManualDevice = { id, name, ip, localKey, category ->
+                                                val newDev = TuyaSmartDevice(
+                                                    id = id,
+                                                    name = name,
+                                                    ip = ip,
+                                                    category = category,
+                                                    powerDp = if (category == "dj") "20" else "1",
+                                                    localKey = localKey,
+                                                    online = true,
+                                                )
+                                                val updated = listOf(newDev) + smartDevices.filterNot { it.id == id }
+                                                smartDevices = updated
+                                                TuyaSmartManager.saveDevices(this@MainActivity, updated)
+                                                smartStatusMessage = "$name adicionado ($ip)."
+                                            },
+                                            onDeleteDevice = { delId ->
+                                                val updated = smartDevices.filterNot { it.id == delId }
+                                                smartDevices = updated
+                                                TuyaSmartManager.saveDevices(this@MainActivity, updated)
+                                                smartStatusMessage = "Dispositivo removido da lista."
+                                            },
                                         )
 
                                         AndroidTab.APPS -> TvAppsGridScreen(

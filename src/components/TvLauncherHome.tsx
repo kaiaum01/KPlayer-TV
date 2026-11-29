@@ -8,6 +8,7 @@ import {
   History,
   Image as ImageIcon,
   Layers,
+  Lightbulb,
   Monitor,
   Music2,
   Pin,
@@ -64,6 +65,7 @@ export type LauncherTarget =
   | 'news'
   | 'weather'
   | 'storage'
+  | 'smarthome'
   | 'apps'
   | 'settings';
 
@@ -744,6 +746,7 @@ export const TvLauncherHome: React.FC<{
               { id: 'kp-radio', name: 'Rádio', accentHex: '#0EA5E9', icon: Radio, onClick: () => onNavigate('radio') },
               { id: 'kp-music', name: 'Músicas', accentHex: '#8B5CF6', icon: Music2, onClick: () => onNavigate('music') },
               { id: 'kp-sports', name: 'Placar', accentHex: '#10B981', icon: Trophy, onClick: () => onNavigate('sports') },
+              { id: 'kp-smarthome', name: 'Casa Smart', accentHex: '#F59E0B', icon: Lightbulb, onClick: () => onNavigate('smarthome') },
             ].map((hub) => {
               const Icon = hub.icon;
               return (

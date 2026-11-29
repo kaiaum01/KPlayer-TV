@@ -7,6 +7,16 @@ import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { Readable } from 'node:stream';
 import { gunzipSync, inflateSync } from 'node:zlib';
+import {
+  fetchTuyaDeviceSpec,
+  getAllMergedSmartDevices,
+  getTuyaStatusSummary,
+  logoutTuyaQrSession,
+  pollTuyaQrLogin,
+  sendTuyaCloudCommands,
+  sendTuyaLanCommandV33,
+  startTuyaQrLogin,
+} from './server/tuyaService.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = 3000;
@@ -5064,6 +5074,166 @@ async function createServer() {
       nodeStream.pipe(res);
     } catch {
       if (!res.headersSent) res.status(502).end();
+    }
+  });
+
+  // =========================================================================
+  // TUYA SMART / SMART LIFE IoT ROUTES (Cloud OpenAPI + Local LAN UDP/TCP)
+  // =========================================================================
+  app.get('/api/tuya/status', (_req, res) => {
+    res.json(getTuyaStatusSummary());
+  });
+
+  app.post('/api/tuya/qr/start', async (req, res) => {
+    try {
+      const body = (req.body || {}) as { userCode?: string };
+      const result = await startTuyaQrLogin(String(body.userCode || ''));
+      return res.status(result.success ? 200 : 400).json(result);
+    } catch (err) {
+      return res.status(500).json({
+        success: false,
+        error: err instanceof Error ? err.message : 'Erro ao iniciar login por QR Code.',
+      });
+    }
+  });
+
+  app.post('/api/tuya/qr/poll', async (req, res) => {
+    try {
+      const body = (req.body || {}) as { token?: string; userCode?: string };
+      const result = await pollTuyaQrLogin(String(body.token || ''), String(body.userCode || ''));
+      return res.json(result);
+    } catch (err) {
+      return res.status(500).json({
+        loggedIn: false,
+        error: err instanceof Error ? err.message : 'Erro ao verificar leitura do QR Code.',
+      });
+    }
+  });
+
+  app.post('/api/tuya/qr/logout', async (_req, res) => {
+    await logoutTuyaQrSession();
+    return res.json({ success: true });
+  });
+
+  app.get('/api/tuya/devices', async (req, res) => {
+    try {
+      const scan = req.query.scan === '1' || req.query.scan === 'true';
+      const data = await getAllMergedSmartDevices(scan);
+      res.json(data);
+    } catch (err) {
+      res.status(500).json({
+        devices: [],
+        cloudConfigured: getTuyaStatusSummary().cloudConfigured,
+        error: err instanceof Error ? err.message : 'Erro ao consultar dispositivos Tuya.',
+      });
+    }
+  });
+
+  app.post('/api/tuya/scan', async (_req, res) => {
+    try {
+      const data = await getAllMergedSmartDevices(true);
+      res.json(data);
+    } catch (err) {
+      res.status(500).json({
+        devices: [],
+        cloudConfigured: getTuyaStatusSummary().cloudConfigured,
+        error: err instanceof Error ? err.message : 'Erro ao escanear dispositivos Tuya na rede.',
+      });
+    }
+  });
+
+  app.get('/api/tuya/devices/:id/spec', async (req, res) => {
+    try {
+      const deviceId = String(req.params.id || '').trim();
+      const result = await fetchTuyaDeviceSpec(deviceId);
+      if (result.error) {
+        return res.status(400).json({ error: result.error });
+      }
+      return res.json(result.spec);
+    } catch (err) {
+      return res.status(500).json({
+        error: err instanceof Error ? err.message : 'Erro ao consultar especificações do dispositivo.',
+      });
+    }
+  });
+
+  app.post('/api/tuya/devices/:id/commands', async (req, res) => {
+    try {
+      const deviceId = String(req.params.id || '').trim();
+      const body = (req.body || {}) as {
+        commands?: Array<{ code: string; value: unknown }>;
+        lanIp?: string;
+        localKey?: string;
+      };
+      const commands = Array.isArray(body.commands) ? body.commands : [];
+      if (commands.length === 0) {
+        return res.status(400).json({ success: false, error: 'Nenhum comando informado.' });
+      }
+
+      // Direct LAN TCP v3.3 control when LAN IP + 16-char localKey are supplied
+      if (typeof body.lanIp === 'string' && body.lanIp.trim() && typeof body.localKey === 'string' && body.localKey.trim()) {
+        const dps: Record<string, boolean | number | string> = {};
+        for (const c of commands) {
+          if (typeof c?.code === 'string' && (typeof c.value === 'boolean' || typeof c.value === 'number' || typeof c.value === 'string')) {
+            dps[c.code] = c.value;
+          }
+        }
+        const lanResult = await sendTuyaLanCommandV33({
+          ip: body.lanIp.trim(),
+          deviceId,
+          localKey: body.localKey.trim(),
+          dps,
+        });
+        return res.status(lanResult.success ? 200 : 400).json(lanResult);
+      }
+
+      // Tuya IoT Cloud OpenAPI command dispatch
+      const cloudResult = await sendTuyaCloudCommands(deviceId, commands);
+      return res.status(cloudResult.success ? 200 : 400).json(cloudResult);
+    } catch (err) {
+      return res.status(500).json({
+        success: false,
+        error: err instanceof Error ? err.message : 'Falha ao enviar comando Tuya.',
+      });
+    }
+  });
+
+  app.post('/api/tuya/devices/bulk-power', async (req, res) => {
+    try {
+      const body = (req.body || {}) as { power?: boolean; categories?: string[] };
+      const targetPower = Boolean(body.power);
+      const allowedCats = Array.isArray(body.categories)
+        ? new Set(body.categories.map((c) => String(c).trim().toLowerCase()))
+        : null;
+
+      const { devices, cloudConfigured } = await getAllMergedSmartDevices(false);
+      if (!cloudConfigured) {
+        return res.status(400).json({
+          success: false,
+          affected: 0,
+          error: 'Configure TUYA_ACCESS_ID e TUYA_ACCESS_SECRET no servidor para comandos em massa via Tuya Cloud.',
+        });
+      }
+
+      const targets = devices.filter(
+        (d) =>
+          d.online &&
+          d.source !== 'lan' &&
+          (!allowedCats || allowedCats.size === 0 || allowedCats.has(d.category.toLowerCase()))
+      );
+
+      let affected = 0;
+      for (const dev of targets) {
+        const r = await sendTuyaCloudCommands(dev.id, [{ code: dev.powerDpCode, value: targetPower }]);
+        if (r.success) affected += 1;
+      }
+      return res.json({ success: true, affected, total: targets.length });
+    } catch (err) {
+      return res.status(500).json({
+        success: false,
+        affected: 0,
+        error: err instanceof Error ? err.message : 'Erro ao executar comando em massa.',
+      });
     }
   });
 
